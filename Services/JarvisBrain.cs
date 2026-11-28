@@ -35,6 +35,8 @@ public interface IJarvisHost
     Task<string> FocusWindowAsync(string name);
     /// <summary>A shortcut (desfazer = Ctrl+Z, salvar = Ctrl+S…) in the window the person was using; what happened.</summary>
     Task<string> ShortcutAsync(string action);
+    /// <summary>A picture of the screen the person is on (without the island), saved with the other prints; its path, null on failure.</summary>
+    Task<string?> TakeScreenshotAsync();
 }
 
 /// <summary>
@@ -68,6 +70,9 @@ public sealed class JarvisBrain
     List<string> _facts = [];
     List<JsonObject> _history = [];
     readonly SemaphoreSlim _busy = new(1, 1);
+    // files this answer hands over (a print, a file asked for): they go at its end as "📎 path" lines the Chat shows
+    readonly List<string> _sent = [];
+    public const string Attachment = "📎 ";
 
     /// <summary>Something Jarvis did that it can take back, newest last.</summary>
     sealed record Undoable(string What, Func<string> Undo);
@@ -230,6 +235,7 @@ public sealed class JarvisBrain
                      "Quando o usuário pedir para você lembrar algo, mudar como o chama, ou adotar um comportamento daqui pra frente, chame a ferramenta lembrar. " +
                      "Scripts só com executar_script (o usuário aprova antes). " +
                      "Quando perguntarem sobre algo que está na tela (um erro, uma mensagem, uma página), chame ver_tela antes de responder. " +
+                     "Para print ou captura de tela use tirar_print (nunca usar_computador); para mostrar um arquivo do PC no Chat use enviar_arquivo. " +
                      "Para sites (pegar uma informação, preencher um formulário, baixar um arquivo), se houver ferramentas p_navegador_*: " +
                      "abra com browser_navigate, leia com browser_snapshot e use as refs dele em browser_click e browser_type. " +
                      "usar_computador mexe no mouse e no teclado do PC de verdade: use só quando o usuário pedir para fazer algo na tela dele " +
@@ -274,6 +280,7 @@ public sealed class JarvisBrain
             var turn = new List<JsonObject> { new() { ["role"] = "user", ["content"] = text } };
             messages.Add(turn[0].DeepClone());
             var lean = false;
+            _sent.Clear();
             for (var step = 0; step < MaxSteps; step++)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -292,6 +299,7 @@ public sealed class JarvisBrain
                 {
                     var answer = Clean(message["content"]?.GetValue<string>() ?? "");
                     if (answer.Length == 0) answer = "Pronto.";
+                    if (_sent.Count > 0) answer += "\n" + string.Join("\n", _sent.Distinct().Select(p => Attachment + p));
                     turn.Add(new JsonObject { ["role"] = "assistant", ["content"] = answer });
                     _history = LastTurns([.. _history, .. turn], TurnsKept);
                     SaveMemory();
@@ -598,6 +606,10 @@ public sealed class JarvisBrain
         Tool("ler_arquivo", "Lê um arquivo de texto dentro da pasta do usuário.", new() { ["caminho"] = Str() }, "caminho"),
         Tool("status_pc", "Mostra uso de RAM e espaço livre em disco."),
         Tool("ver_tela", "Lê o texto da janela que o usuário está olhando (erros, mensagens, páginas)."),
+        Tool("tirar_print", "Tira um print da tela em que o usuário está (sem a ilha), salva em Capturas de tela, copia e mostra no Chat. " +
+             "Use quando pedirem print, captura ou screenshot."),
+        Tool("enviar_arquivo", "Mostra um arquivo do PC no Chat (imagem aparece em miniatura; os outros com Abrir e Mostrar na pasta).",
+            new() { ["caminho"] = Str() }, "caminho"),
         Tool("usar_computador", "Controla o mouse e o teclado do PC para fazer uma tarefa na tela; o usuário acompanha, aprova e pode parar com Esc.",
             new() { ["tarefa"] = Str("O que fazer, em detalhes (ex.: 'no Spotify aberto, tocar a playlist Foco')") }, "tarefa"),
         Tool("volume", "Volume da música (do Spotify quando ele toca; senão o do Windows). Responde o nível em que ficou. " +
@@ -661,6 +673,10 @@ public sealed class JarvisBrain
                 "lembrar" => Remember(S("fato")),
                 "esquecer" => Forget(S("trecho")),
                 "executar_script" => await RunScriptAsync(S("codigo"), S("descricao")),
+                "tirar_print" => await _host.TakeScreenshotAsync() is { } shot
+                    ? Sent(shot, $"Print salvo em {shot} e copiado; ele aparece no Chat.") : "Não consegui tirar o print.",
+                "enviar_arquivo" => InsideHome(S("caminho")) is var file && File.Exists(file)
+                    ? Sent(file, $"Mandei {Path.GetFileName(file)} no Chat.") : $"Não existe o arquivo {S("caminho")}. Veja os nomes com listar_pasta.",
                 "usar_computador" => await _host.UseComputerAsync(S("tarefa")),
                 _ => await _host.CallPluginAsync(name, a) ?? $"Ferramenta desconhecida: {name}",
             };
@@ -823,6 +839,12 @@ public sealed class JarvisBrain
             return $"Apaguei a pasta {clean}.";
         });
         return $"Pasta criada: {path}";
+    }
+
+    string Sent(string path, string said)
+    {
+        _sent.Add(path);
+        return said;
     }
 
     /// <summary>A path the model gave, only if it stays inside the user's folder.</summary>

@@ -498,6 +498,8 @@ public static class Jarvis
     /// breaks become sentence ends so the voice pauses.</summary>
     internal static string SpeechText(string text)
     {
+        // attached files are for the Chat, not to be read out
+        text = Regex.Replace(text, "^" + JarvisBrain.Attachment + ".*$", "", RegexOptions.Multiline);
         text = Regex.Replace(text, @"\*{1,3}|_{2,}|`+|^#+\s*", "", RegexOptions.Multiline);
         text = Regex.Replace(text, @"^\s*([-•–]|\d+[.)])\s+", ". ", RegexOptions.Multiline);
         text = Regex.Replace(text, @"\s+[-•–—]\s+(?=\S)", ". ");

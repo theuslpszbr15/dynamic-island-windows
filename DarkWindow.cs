@@ -260,7 +260,8 @@ public abstract class DarkWindow : Window
         var searching = !string.IsNullOrEmpty(_searchQuery);
         foreach (RadioButton b in _nav.Children) b.IsChecked = !searching && (string)b.Tag == _page;
         var offset = _scroll.VerticalOffset;
-        var page = new StackPanel { MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
+        // fills the window up to a readable width (the chat gets more), centred beyond that
+        var page = new StackPanel { MaxWidth = !searching && _page == "chat" ? 1180 : 900, HorizontalAlignment = HorizontalAlignment.Stretch };
         if (searching)
         {
             page.Children.Add(new TextBlock { Text = $"Resultados para \"{_searchQuery}\"", FontSize = 28, FontFamily = Serif, Margin = new Thickness(0, 0, 0, 18) });

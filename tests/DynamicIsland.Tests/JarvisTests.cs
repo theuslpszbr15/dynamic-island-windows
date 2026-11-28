@@ -127,6 +127,7 @@ public class JarvisTests
         public void RemoveTask(string text) => Done.Add("sem tarefa " + text);
         public Task<string> FocusWindowAsync(string name) { Done.Add("janela " + name); return Task.FromResult("Trouxe para frente."); }
         public Task<string> ShortcutAsync(string action) { Done.Add("atalho " + action); return Task.FromResult("Apertei."); }
+        public Task<string?> TakeScreenshotAsync() { Done.Add("print"); return Task.FromResult<string?>(null); }
     }
 
     /// <summary>JARVIS_E2E_GROQ=1 with a Groq key saved (or a Project.Jarvis to import it from): the brain calls its

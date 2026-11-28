@@ -267,6 +267,8 @@ public sealed partial class SettingsWindow
 
         UIElement Message(int index, bool user, string text, bool last)
         {
+            List<string> files = user ? [] : text.Split('\n').Where(l => l.StartsWith(JarvisBrain.Attachment)).Select(l => l[JarvisBrain.Attachment.Length..].Trim()).ToList();
+            if (files.Count > 0) text = string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(JarvisBrain.Attachment))).TrimEnd();
             var body = new TextBox
             {
                 Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, Foreground = Brushes.White,
@@ -307,6 +309,7 @@ public sealed partial class SettingsWindow
             {
                 stack.Children.Add(new TextBlock { Text = "Jarvis", Foreground = Accent, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 3) });
                 stack.Children.Add(body);
+                foreach (var file in files) stack.Children.Add(SentFile(file));
             }
             stack.Children.Add(tools);
             var row = new Border { Background = Brushes.Transparent, Child = stack };
@@ -388,6 +391,61 @@ public sealed partial class SettingsWindow
     }
 
     static readonly HashSet<string> ChatImages = [".png", ".jpg", ".jpeg", ".bmp", ".gif"];
+
+    /// <summary>A file Jarvis sent: pictures as a thumbnail, everything with Abrir and Mostrar na pasta.</summary>
+    UIElement SentFile(string path)
+    {
+        var box = new StackPanel { Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        var exists = File.Exists(path);
+        void Open() { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch { } }
+        if (exists && ChatImages.Contains(Path.GetExtension(path).ToLowerInvariant()))
+        {
+            try
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 640;
+                image.UriSource = new Uri(path);
+                image.EndInit();
+                image.Freeze();
+                var picture = new Border
+                {
+                    CornerRadius = new CornerRadius(12), ClipToBounds = true, BorderBrush = Line, BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
+                    MaxWidth = 420, Margin = new Thickness(0, 0, 0, 6), ToolTip = "Abrir",
+                    Child = new Image { Source = image, Stretch = Stretch.Uniform, MaxHeight = 260 },
+                };
+                picture.MouseLeftButtonUp += (_, _) => Open();
+                box.Children.Add(picture);
+            }
+            catch { }
+        }
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(new TextBlock
+        {
+            Text = "\uE8A5", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, Foreground = Accent,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
+        });
+        row.Children.Add(new TextBlock
+        {
+            Text = exists ? Path.GetFileName(path) : Path.GetFileName(path) + " (não existe mais)", Foreground = exists ? Brushes.White : Muted,
+            FontSize = 13, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 300, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = path,
+        });
+        if (exists)
+        {
+            var open = new Button { Content = "Abrir", Style = (Style)Resources["Action"], Margin = new Thickness(12, 0, 0, 0) };
+            open.Click += (_, _) => Open();
+            var folder = new Button { Content = "Mostrar na pasta", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0) };
+            folder.Click += (_, _) =>
+            {
+                try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""); } catch { }
+            };
+            row.Children.Add(open);
+            row.Children.Add(folder);
+        }
+        box.Children.Add(row);
+        return box;
+    }
     static readonly HashSet<string> ChatTexts =
         [".txt", ".md", ".log", ".csv", ".json", ".xml", ".yaml", ".yml", ".ini", ".cs", ".js", ".ts", ".py", ".lua", ".html", ".css", ".kt", ".java", ".sql", ".ps1", ".bat"];
     const int ChatAttachChars = 6000;

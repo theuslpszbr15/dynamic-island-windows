@@ -127,6 +127,44 @@ public partial class IslandWindow : IJarvisHost
         return $"Apertei {shortcut.Name} em \"{title}\".";
     }
 
+    async Task<string?> IJarvisHost.TakeScreenshotAsync()
+    {
+        var target = _jarvisTarget;
+        var screen = target != IntPtr.Zero && Native.IsWindowVisibleNow(target)
+            ? System.Windows.Forms.Screen.FromHandle(target) : System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position);
+        var folder = ScreenshotsFolder() ?? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        var path = System.IO.Path.Combine(folder, $"Jarvis {DateTime.Now:yyyy-MM-dd HHmmss}.png");
+        _jarvisWindow?.Close();
+        // the island (with Jarvis's card) stays out of the picture
+        var hidden = _hwnd != IntPtr.Zero && Native.SetCloaked(_hwnd, true);
+        try
+        {
+            await Task.Delay(120);
+            var area = screen.Bounds;
+            await Task.Run(() =>
+            {
+                using var bitmap = new System.Drawing.Bitmap(area.Width, area.Height);
+                using (var g = System.Drawing.Graphics.FromImage(bitmap)) g.CopyFromScreen(area.Location, System.Drawing.Point.Empty, area.Size);
+                Directory.CreateDirectory(folder);
+                _shotIgnore = path;
+                bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Jarvis print", ex.Message);
+            return null;
+        }
+        finally { if (hidden) Native.SetCloaked(_hwnd, false); }
+        try
+        {
+            _ownImageUntil = DateTime.Now.AddSeconds(2);
+            Clipboard.SetImage(LoadPicture(path));
+        }
+        catch { }
+        return path;
+    }
+
     Task<bool> IJarvisHost.ConfirmScriptAsync(string description, string code)
     {
         if (_settings.JarvisScriptsAlways)
