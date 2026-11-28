@@ -674,9 +674,9 @@ public sealed class JarvisBrain
                 "esquecer" => Forget(S("trecho")),
                 "executar_script" => await RunScriptAsync(S("codigo"), S("descricao")),
                 "tirar_print" => await _host.TakeScreenshotAsync() is { } shot
-                    ? Sent(shot, $"Print salvo em {shot} e copiado; ele aparece no Chat.") : "Não consegui tirar o print.",
+                    ? Sent(shot, "Print tirado e copiado; ele aparece no Chat com o caminho. Não diga o caminho, só que está no Chat.") : "Não consegui tirar o print.",
                 "enviar_arquivo" => InsideHome(S("caminho")) is var file && File.Exists(file)
-                    ? Sent(file, $"Mandei {Path.GetFileName(file)} no Chat.") : $"Não existe o arquivo {S("caminho")}. Veja os nomes com listar_pasta.",
+                    ? Sent(file, $"Mandei {Path.GetFileName(file)} no Chat. Não repita o caminho.") : $"Não existe o arquivo {S("caminho")}. Veja os nomes com listar_pasta.",
                 "usar_computador" => await _host.UseComputerAsync(S("tarefa")),
                 _ => await _host.CallPluginAsync(name, a) ?? $"Ferramenta desconhecida: {name}",
             };

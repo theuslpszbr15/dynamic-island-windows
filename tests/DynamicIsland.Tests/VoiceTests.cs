@@ -12,6 +12,8 @@ public class VoiceTests
     [InlineData("Duas lentes. - **60 mm**: boa para retratos. - **16 mm**: mais cena.", "Duas lentes. 60 mm: boa para retratos. 16 mm: mais cena.")]
     [InlineData("Opções:\n- **rápido**\n- lento", "Opções: rápido. lento")]
     [InlineData("Ele disse “normal”, ok.", "Ele disse normal, ok.")]
+    [InlineData(@"Print salvo em C:\Users\Matheus Lopes.DESKTOP\Pictures\Screenshots\Jarvis 2026-11-28 184712.png. Está no Chat.", "Print salvo em o arquivo. Está no Chat.")]
+    [InlineData("Pronto.\n📎 C:\\Users\\a\\b.png", "Pronto.")]
     public void SpeechTextDropsMarkdown(string text, string spoken) => Assert.Equal(spoken, Jarvis.SpeechText(text));
 
     [Theory]

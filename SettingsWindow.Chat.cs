@@ -440,10 +440,26 @@ public sealed partial class SettingsWindow
             {
                 try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""); } catch { }
             };
+            var copyPath = new Button { Content = "Copiar caminho", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0), ToolTip = path };
+            copyPath.Click += (_, _) =>
+            {
+                Copy(path);
+                copyPath.Content = "Copiado";
+                var back = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+                back.Tick += (_, _) => { back.Stop(); copyPath.Content = "Copiar caminho"; };
+                back.Start();
+            };
             row.Children.Add(open);
             row.Children.Add(folder);
+            row.Children.Add(copyPath);
         }
         box.Children.Add(row);
+        box.Children.Add(new TextBox
+        {
+            Text = path, IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Muted, FontSize = 12,
+            TextWrapping = TextWrapping.Wrap, CaretBrush = Brushes.Transparent, Margin = new Thickness(0, 4, 0, 0), MaxWidth = 640,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        });
         return box;
     }
     static readonly HashSet<string> ChatTexts =
