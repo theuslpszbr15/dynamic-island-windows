@@ -500,6 +500,8 @@ public static class Jarvis
     {
         // attached files are for the Chat, not to be read out
         text = Regex.Replace(text, "^" + JarvisBrain.Attachment + ".*$", "", RegexOptions.Multiline);
+        // emojis are read by name ("foguete"): they stay on screen only
+        text = Regex.Replace(text, @"[\p{Cs}\p{So}\uFE0F\u200D\u20E3]", "");
         // a full path is noise out loud (the Chat shows it): "C:\Users\...\foto.png" is just "o arquivo"
         text = Regex.Replace(text, @"[A-Za-z]:\\[^\n]*?\.[A-Za-z0-9]{2,5}\b|[A-Za-z]:\\(?:[^\\\n.,;]+\\)*[^\\\n.,;]*", "o arquivo");
         text = Regex.Replace(text, @"\*{1,3}|_{2,}|`+|^#+\s*", "", RegexOptions.Multiline);
