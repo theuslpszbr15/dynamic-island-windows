@@ -229,7 +229,11 @@ public sealed class JarvisBrain
                      "sites nem mexer na música. Se o pedido for ambíguo e a ação mudar algo (pular música, apagar, fechar), pergunte antes. " +
                      "Tom amigável com um toque leve de humor. Use as ferramentas para agir de verdade no PC e nunca diga que fez algo sem chamar a ferramenta. " +
                      "Cada pedido de ação é novo: chame a ferramenta de novo mesmo que a conversa mostre que você já fez algo igual antes. " +
-                     "Para informações atuais use buscar_web ou clima. Se pedirem um resumo do dia, combine hora_data, clima e ler_notas. " +
+                     "Para informações atuais use buscar_web ou clima; preço de moeda (dólar, euro, bitcoin) é cotacao. " +
+                     "Quando pedirem para pesquisar no Google ou no YouTube, abra a busca com abrir_site (não responda de cabeça). " +
+                     "Não invente a cidade do usuário: se ela não estiver na memória, pergunte uma vez e guarde com lembrar. " +
+                     "Cumprimente de acordo com a hora atual (bom dia até 12h, boa tarde até 18h, boa noite depois). " +
+                     "Se pedirem um resumo do dia, combine hora_data, clima e ler_notas. " +
                      "Para escrever um texto no Bloco de Notas use escrever_no_bloco_de_notas; anotar guarda uma nota rápida na memória. " +
                      "Nunca revele chaves ou senhas. Você só executa as ações das ferramentas disponíveis. " +
                      "Não peça desculpas e não diga que não consegue antes de tentar as ferramentas: se algo falhar, diga em uma frase o que houve " +
@@ -537,6 +541,10 @@ public sealed class JarvisBrain
         text = Regex.Replace(text, @"\*{1,3}|_{2,}|`+|^#+\s*", "", RegexOptions.Multiline);
         text = Regex.Replace(text, "[\u00a0\u202f\u2009]", " ");
         text = Regex.Replace(text, @"(\s*(\.\.\.|…)\s*){2,}", "... ");
+        // the model echoes the user's "bom dia" at any hour
+        var hour = DateTime.Now.Hour;
+        var greeting = hour is >= 5 and < 12 ? "Bom dia" : hour is >= 12 and < 18 ? "Boa tarde" : "Boa noite";
+        text = Regex.Replace(text, @"\b(Bom dia|Boa tarde|Boa noite)\b", greeting, RegexOptions.IgnoreCase);
         return Regex.Replace(text, @"\s+", " ").Trim();
     }
 
@@ -595,7 +603,8 @@ public sealed class JarvisBrain
 
     static readonly JsonArray Tools =
     [
-        Tool("abrir_site", "Abre um site no navegador (nome conhecido, domínio ou termo de busca).", new() { ["alvo"] = Str() }, "alvo"),
+        Tool("abrir_site", "Abre um site no navegador (nome conhecido, domínio ou termo de busca, que vira uma pesquisa no Google). " +
+             "Para pesquisar no YouTube passe https://www.youtube.com/results?search_query=termo.", new() { ["alvo"] = Str() }, "alvo"),
         Tool("abrir_app", "Abre um aplicativo instalado no PC (Calculadora, Bloco de Notas, Spotify, Discord, VS Code…).", new() { ["nome"] = Str() }, "nome"),
         Tool("fechar_app", "Fecha as janelas de um programa aberto, como clicar no X (o programa ainda pode perguntar se quer salvar).",
             new() { ["nome"] = Str() }, "nome"),
@@ -629,7 +638,10 @@ public sealed class JarvisBrain
         Tool("midia", "Controla a música ou vídeo do PC. 'tocar' dá play (também logo depois de abrir o Spotify, ele espera o app carregar); " +
              "'pausar' pausa; 'tocar_pausar' só alterna.", new() { ["acao"] = Enum("tocar", "pausar", "tocar_pausar", "proxima", "anterior") }, "acao"),
         Tool("buscar_web", "Busca fatos na Wikipedia (pessoas, lugares, conceitos, tecnologia) e devolve resumos.", new() { ["consulta"] = Str() }, "consulta"),
-        Tool("clima", "Previsão do tempo atual de uma cidade.", new() { ["cidade"] = Str() }, "cidade"),
+        Tool("clima", "Previsão do tempo atual de uma cidade (a que o usuário disser ou a da memória).",
+            new() { ["cidade"] = Str() }, "cidade"),
+        Tool("cotacao", "Cotação atual de moedas em reais (dólar, euro, libra, bitcoin…). Use sempre para preço de moeda.",
+            new() { ["moedas"] = Str("Códigos separados por vírgula, ex.: USD,EUR,BTC") }, "moedas"),
         Tool("lembrete", "Agenda um lembrete que aparece na ilha depois de N minutos.",
             new() { ["minutos"] = new JsonObject { ["type"] = "number" }, ["texto"] = Str() }, "minutos", "texto"),
         Tool("timer", "Liga o timer da ilha por N minutos.", new() { ["minutos"] = new JsonObject { ["type"] = "number" } }, "minutos"),
@@ -679,6 +691,7 @@ public sealed class JarvisBrain
                 "midia" => OnHost(() => _host.Media(S("acao")), "Feito."),
                 "buscar_web" => await SearchWikipedia(S("consulta")),
                 "clima" => await Weather(S("cidade")),
+                "cotacao" => await Quote(S("moedas")),
                 "lembrete" => Reminder(N("minutos"), S("texto")),
                 "timer" => OnHost(() => _host.StartTimer((int)Math.Clamp(Math.Round(N("minutos")), 1, 600)), $"Timer de {Math.Clamp(Math.Round(N("minutos")), 1, 600)} minuto(s) ligado."),
                 "adicionar_tarefa" => AddTask(S("texto")),
@@ -952,12 +965,31 @@ public sealed class JarvisBrain
         var now = json["current_condition"]![0]!;
         var description = (now["lang_pt"] ?? now["weatherDesc"])?[0]?["value"]?.ToString();
         var today = json["weather"]![0]!;
-        return $"{description}, {now["temp_C"]}°C (sensação {now["FeelsLikeC"]}°C), umidade {now["humidity"]}%. " +
+        var area = json["nearest_area"]?[0]?["areaName"]?[0]?["value"]?.ToString();
+        return (string.IsNullOrWhiteSpace(city) && area != null ? $"Em {area} (pela localização da internet): " : "") +
+               $"{description}, {now["temp_C"]}°C (sensação {now["FeelsLikeC"]}°C), umidade {now["humidity"]}%. " +
                $"Hoje: mín {today["mintempC"]}°C, máx {today["maxtempC"]}°C.";
+    }
+
+    static async Task<string> Quote(string codes)
+    {
+        var pairs = Regex.Matches(codes.ToUpperInvariant(), "[A-Z]{3}").Select(m => m.Value + "-BRL").Distinct().Take(5).ToList();
+        if (pairs.Count == 0) pairs.Add("USD-BRL");
+        var json = JsonNode.Parse(await Download("https://economia.awesomeapi.com.br/json/last/" + string.Join(",", pairs)))!.AsObject();
+        var pt = CultureInfo.GetCultureInfo("pt-BR");
+        return string.Join(" ", json.Select(p =>
+        {
+            var q = p.Value!;
+            var bid = double.Parse(q["bid"]!.ToString(), CultureInfo.InvariantCulture);
+            var change = double.Parse(q["pctChange"]!.ToString(), CultureInfo.InvariantCulture);
+            return $"{q["name"]}: R$ {bid.ToString(bid < 10 ? "N2" : "N0", pt)} ({(change >= 0 ? "+" : "")}{change.ToString("0.##", pt)}% no dia, {q["create_date"]}).";
+        }));
     }
 
     string Reminder(double minutes, string text)
     {
+        // the island already says "Lembrete:"
+        text = Regex.Replace(text, @"^\s*lembrete\s*[:\-]\s*", "", RegexOptions.IgnoreCase);
         minutes = Math.Clamp(minutes, 0.1, 24 * 60);
         OnHost(() => _host.Remind(minutes, text), "");
         return $"Lembrete agendado para daqui a {minutes.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))} minuto(s).";
