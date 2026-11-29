@@ -185,6 +185,7 @@ public partial class IslandWindow : Window
             LoadJarvisConversation();
         }
         StartExtras();
+        StartEdgeBars();
         ApplyPlanUsage();
         ApplyGitHub();
         StartNetAndDownloads();
@@ -222,6 +223,7 @@ public partial class IslandWindow : Window
         var b = screen.Bounds;
         var r = IslandRect(Native.MonitorScale(b.X + b.Width / 2, b.Y + b.Height / 2));
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Native.SWP_NOACTIVATE);
+        PlaceEdgeBars(b);
     }
 
     Native.RECT IslandRect(double scale)
@@ -251,6 +253,7 @@ public partial class IslandWindow : Window
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         StopExtras();
+        StopEdgeBars();
         _privacyWatch.Cancel();
         _notifications.Stop();
         _discord?.Dispose();
@@ -874,6 +877,7 @@ public partial class IslandWindow : Window
         _hiddenFullscreen = hide;
         Root.IsHitTestVisible = !hide;
         Root.BeginAnimation(OpacityProperty, new DoubleAnimation(hide ? 0 : 1, TimeSpan.FromMilliseconds(200)));
+        HideEdgeBars(hide);
         if (hide) SetExpanded(false); // so a later peek starts from the compact island
         UpdateLayers(); // pauses or resumes the looping animations
         if (!hide && _hwnd != IntPtr.Zero)
@@ -909,6 +913,8 @@ public partial class IslandWindow : Window
         // 4 = presentation mode.
         _fullscreen = Native.SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4;
         if (!_fullscreen) _peek = _peekPinned = false;
+        _volumeBar?.KeepOnTop();
+        _brightBar?.KeepOnTop();
         _underTopBar = IsTopBarUnderIsland(); // e.g. a maximized browser's tabs right under the island
         ApplyHidden();
         EndPeekIfIdle();
@@ -1004,40 +1010,17 @@ public partial class IslandWindow : Window
             RadiusY = 1.2,
         };
 
-        // Spotify volume column (per-app, Volume Mixer style) - only while Spotify is the source
-        UpdateMediaVolume();
-
         // Playlist selector - show when Spotify is the source and has playlist info
         UpdateMediaPlaylist(m);
 
         UpdateMediaProgress();
     }
 
-    // Spotify's own session volume (Volume Mixer per-app slider). The demo defaults keep the
-    // snapshot honest before the first 1 s poll reports the real session.
-    float _spotifyVolumeLevel = 0.62f;
-    bool _spotifyMuted, _spotifySession = true;
-
-    void UpdateMediaVolume()
-    {
-        var isSpotify = _mediaSnap?.Source?.Equals("Spotify", StringComparison.OrdinalIgnoreCase) == true;
-        MediaVolumeCol.Visibility = isSpotify ? Visibility.Visible : Visibility.Collapsed;
-        if (isSpotify) ApplySpotifyVolumeUi();
-    }
-
-    void ApplySpotifyVolumeUi()
-    {
-        MediaVolumeFill.Opacity = _spotifySession ? 1 : 0.35; // dimmed while Spotify has no active audio session
-        MediaVolumeScale.ScaleY = _spotifyMuted || !_spotifySession ? 0 : _spotifyVolumeLevel;
-        MediaVolumeText.Text = !_spotifySession ? "—" : _spotifyMuted ? "0%" : $"{(int)Math.Round(_spotifyVolumeLevel * 100)}%";
-    }
-
     void OnSpotifyVolume(float level, bool muted, bool exists)
     {
-        _spotifyVolumeLevel = level;
-        _spotifyMuted = muted;
-        _spotifySession = exists;
-        if (MediaVolumeCol.Visibility == Visibility.Visible) ApplySpotifyVolumeUi();
+        if (_volumeBar == null) return;
+        _volumeBar.Available = exists;
+        if (exists) _volumeBar.SetLevel(level, muted);
     }
 
     void UpdateMediaPlaylist(MediaSnapshot m)
@@ -1108,49 +1091,6 @@ public partial class IslandWindow : Window
         if (list.Count > 10) list.RemoveRange(10, list.Count - 10);
         _settings.SpotifyPlaylists = list;
         _settings.Save();
-    }
-
-    // Media volume slider events
-    bool _mediaVolumeDragging;
-
-    void MediaVolume_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        _mediaVolumeDragging = true;
-        MediaVolumeTrack.CaptureMouse();
-        SetMediaVolumeFrom(e);
-    }
-
-    void MediaVolume_MouseMove(object sender, MouseEventArgs e)
-    {
-        if (_mediaVolumeDragging) SetMediaVolumeFrom(e);
-    }
-
-    void MediaVolume_MouseUp(object sender, MouseButtonEventArgs e)
-    {
-        if (!_mediaVolumeDragging) return;
-        e.Handled = true;
-        _mediaVolumeDragging = false;
-        MediaVolumeTrack.ReleaseMouseCapture();
-        SetMediaVolumeFrom(e);
-    }
-
-    void SetMediaVolumeFrom(MouseEventArgs e)
-    {
-        // Vertical slider: top = max, bottom = mute. Writes Spotify's own session volume.
-        var fraction = 1 - e.GetPosition(MediaVolumeTrack).Y / Math.Max(1, MediaVolumeTrack.ActualHeight);
-        var level = (float)Math.Clamp(fraction, 0, 1);
-        _spotifyVolumeLevel = level;
-        _spotifyMuted = false;
-        _spotifySession = true;
-        ApplySpotifyVolumeUi();
-        _spotifyVolume.Set((float)level);
-    }
-
-    void MediaVolume_MouseRightUp(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        _spotifyVolume.ToggleMute(); // right-click toggles Spotify's mute, like the Volume Mixer
     }
 
     // Track current system volume for the media volume slider

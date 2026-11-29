@@ -632,28 +632,6 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- Volume vertical na esquerda (estilo iOS) -->
-                                        <Grid x:Name="MediaVolumeCol" Width="22" Margin="0,0,12,0" VerticalAlignment="Center" Visibility="Collapsed">
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-                                            <Grid x:Name="MediaVolumeTrack" Width="22" Cursor="Hand" Background="Transparent"
-                                                  MouseLeftButtonDown="MediaVolume_MouseDown" MouseMove="MediaVolume_MouseMove" MouseLeftButtonUp="MediaVolume_MouseUp"
-                                                  MouseRightButtonUp="MediaVolume_MouseRightUp">
-                                                <Border Width="4" CornerRadius="2" Background="{DynamicResource Track}" ClipToBounds="True" VerticalAlignment="Center" Height="96">
-                                                    <Border x:Name="MediaVolumeFill" Width="4" CornerRadius="2" Background="{DynamicResource Ink}"
-                                                            RenderTransformOrigin="0.5,1">
-                                                        <Border.RenderTransform>
-                                                            <ScaleTransform x:Name="MediaVolumeScale" ScaleY="0" />
-                                                        </Border.RenderTransform>
-                                                    </Border>
-                                                </Border>
-                                            </Grid>
-                                            <TextBlock x:Name="MediaVolumeText" Grid.Row="1" FontSize="10" FontWeight="SemiBold" MinWidth="22"
-                                                       TextAlignment="Center" Margin="0,4,0,0" Foreground="{DynamicResource Muted}" />
-                                        </Grid>
-
                                         <Border x:Name="MediaArt" Grid.Column="1" Width="104" Height="104" CornerRadius="18" Background="#FF1C1C1E" VerticalAlignment="Center"
                                                 RenderOptions.BitmapScalingMode="HighQuality">
                                             <TextBlock x:Name="MediaArtGlyph" FontFamily="{StaticResource Icons}" Text="&#xE8D6;" FontSize="32"

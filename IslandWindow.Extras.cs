@@ -194,6 +194,11 @@ public partial class IslandWindow
             SetUserHidden(!_userHidden);
             return;
         }
+        if (action == "bars")
+        {
+            ToggleEdgeBars();
+            return;
+        }
         if (_userHidden) SetUserHidden(false);
         TryPeek(alert: false); // shortcuts always show the island, even over a game
         if (action == "jarvis")
@@ -647,6 +652,7 @@ public partial class IslandWindow
         var value = await Task.Run(() => Brightness.Get(hwnd));
         _brightness = value;
         BrightnessRow.Visibility = Vis(value != null);
+        if (_brightBar != null) _brightBar.Available = value != null;
         if (value is { } v) ShowBrightness(v);
     }
 
@@ -654,6 +660,7 @@ public partial class IslandWindow
     {
         BrightScale.ScaleX = value / 100.0;
         BrightText.Text = $"{value}%";
+        _brightBar?.SetLevel(value / 100.0);
     }
 
     void Bright_MouseDown(object sender, MouseButtonEventArgs e)
@@ -683,6 +690,11 @@ public partial class IslandWindow
         var fraction = e.GetPosition(BrightTrack).X / Math.Max(1, BrightTrack.ActualWidth);
         var value = (int)Math.Round(Math.Clamp(fraction, 0, 1) * 100);
         ShowBrightness(value);
+        WriteBrightness(value);
+    }
+
+    async void WriteBrightness(int value)
+    {
         _brightTarget = value;
         if (_brightWriting) return;
         // DDC/CI is slow: write the latest value, then catch up if the slider moved meanwhile.

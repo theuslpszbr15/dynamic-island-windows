@@ -161,6 +161,8 @@ object IslandOverlay {
     @Volatile private var linkRunning = false
     /** The accessibility service, while the person has it on: the island then goes above the status bar. */
     @Volatile private var above: AccessibilityService? = null
+    /** The window above the status bar could not be made on this phone: the ordinary overlay is used meanwhile. */
+    @Volatile private var aboveFailed = false
 
     /** The person turned it on in the app (off until then). */
     fun isOn(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false)
@@ -181,6 +183,8 @@ object IslandOverlay {
     /** The accessibility service connected (the service) or went away (null). */
     fun accessibility(context: Context, service: AccessibilityService?) {
         above = service
+        // a new connection gets a fresh try at the window above the bar
+        if (service != null) aboveFailed = false
         refresh(context)
     }
 
@@ -200,15 +204,35 @@ object IslandOverlay {
     fun refresh(context: Context) {
         val app = context.applicationContext
         main.post {
-            IslandLook.load(app); IslandFilter.load(app); Timers.load(app)
-            BatteryWatcher.start(app); RecordingWatcher.start(app); PhoneRings.start(app); Focus.load(app)
-            val host = above
-            val want = isOn(app) && (host != null || canDraw(app))
-            // the accessibility service came or went: the window moves to (or from) above the status bar
-            window?.let { if (!want || it.host !== host) { it.remove(); window = null } }
-            if (want && window == null) window = try { Shown(host ?: app, host) } catch (_: Exception) { null }
-            // the accessibility service keeps the app alive by itself
-            if (want && !linkRunning && host == null) IslandService.start(app) else IslandService.stop(app)
+            // Nothing in here may throw: this runs on the main thread, and an exception would kill the app, which
+            // Android shows as "Este serviço está com problemas" on the accessibility service.
+            try {
+                IslandLook.load(app); IslandFilter.load(app); Timers.load(app)
+                BatteryWatcher.start(app); RecordingWatcher.start(app); PhoneRings.start(app); Focus.load(app)
+            } catch (e: Throwable) { android.util.Log.e("DynamicIsland", "refresh: load", e) }
+            try {
+                val host = above.takeUnless { aboveFailed }
+                val want = isOn(app) && (above != null || canDraw(app))
+                // the accessibility service came or went: the window moves to (or from) above the status bar
+                window?.let { if (!want || it.host !== host) { it.remove(); window = null } }
+                if (want && window == null) {
+                    window = try { Shown(host ?: app, host) } catch (e: Throwable) {
+                        android.util.Log.e("DynamicIsland", "window (above=${host != null})", e)
+                        null
+                    }
+                    // the window above the bar failed: fall back to the ordinary overlay, if allowed
+                    if (window == null && host != null) {
+                        aboveFailed = true
+                        if (canDraw(app)) window = try { Shown(app, null) } catch (e: Throwable) {
+                            android.util.Log.e("DynamicIsland", "window (fallback)", e)
+                            null
+                        }
+                    }
+                }
+                // always keep the app in the foreground while the island is on: an accessibility service in a background
+                // process is killed by phone makers' battery managers, and Android then leaves it "com problemas"
+                if (want && !linkRunning) IslandService.start(app) else IslandService.stop(app)
+            } catch (e: Throwable) { android.util.Log.e("DynamicIsland", "refresh", e) }
         }
     }
 

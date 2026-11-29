@@ -31,6 +31,20 @@ public abstract class DarkWindow : Window
     readonly StackPanel _nav = new() { Margin = new Thickness(10, 4, 10, 10) };
     protected readonly TextBox _searchBox = new();
     protected string _searchQuery = "";
+    readonly System.Windows.Threading.DispatcherTimer _searchDebounce = new() { Interval = TimeSpan.FromMilliseconds(140) };
+    // Search index: every section is built once per search session (not per keystroke), with each block's
+    // text collected once so a keystroke is only string matching.
+    List<(string Section, FrameworkElement Block, string Text)>? _searchIndex;
+
+    void ApplySearch()
+    {
+        _searchDebounce.Stop();
+        var query = _searchBox.Text.Trim();
+        if (query == _searchQuery) return;
+        _searchQuery = query;
+        if (query.Length == 0) _searchIndex = null;
+        RenderCore();
+    }
     protected readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(34, 26, 34, 30) };
     protected string _page;
 
@@ -103,9 +117,13 @@ public abstract class DarkWindow : Window
             _searchBox.TextChanged += (_, _) =>
             {
                 hint.Visibility = _searchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                _searchQuery = _searchBox.Text.Trim();
-                Render();
+                // Debounce: rebuilding the results on every keystroke made typing lag; wait for a short pause.
+                // Clearing the box applies at once.
+                _searchDebounce.Stop();
+                if (_searchBox.Text.Trim().Length == 0) ApplySearch();
+                else _searchDebounce.Start();
             };
+            _searchDebounce.Tick += (_, _) => ApplySearch();
             _searchBox.GotKeyboardFocus += (_, _) => searchWrap.BorderBrush = Accent;
             _searchBox.LostKeyboardFocus += (_, _) => searchWrap.BorderBrush = Line;
             Grid.SetColumn(hint, 1);
@@ -257,6 +275,12 @@ public abstract class DarkWindow : Window
     /// <summary>Builds the current page again (keeping the scroll position).</summary>
     protected void Render()
     {
+        _searchIndex = null; // the page changed: rebuild the index the next time it is needed
+        RenderCore();
+    }
+
+    void RenderCore()
+    {
         var searching = !string.IsNullOrEmpty(_searchQuery);
         foreach (RadioButton b in _nav.Children) b.IsChecked = !searching && (string)b.Tag == _page;
         var offset = _scroll.VerticalOffset;
@@ -266,19 +290,31 @@ public abstract class DarkWindow : Window
         {
             page.Children.Add(new TextBlock { Text = $"Resultados para \"{_searchQuery}\"", FontSize = 28, FontFamily = Serif, Margin = new Thickness(0, 0, 0, 18) });
             var matched = 0;
-            foreach (var (id, _, secTitle) in _sections)
+            // detach the blocks from the previous results page so they can be shown again
+            if (_scroll.Content is Panel old) old.Children.Clear();
+            if (_searchIndex == null)
             {
-                if (id == "home") continue;
-                var temp = new StackPanel();
-                Fill(id, temp);
-                foreach (var child in temp.Children.OfType<FrameworkElement>().ToList())
+                _searchIndex = new();
+                foreach (var (id, _, secTitle) in _sections)
                 {
-                    if (!MatchesSearch(child, _searchQuery) && !secTitle.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)) continue;
-                    temp.Children.Remove(child);
-                    page.Children.Add(new TextBlock { Text = secTitle, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent, Margin = new Thickness(2, 4, 0, 6) });
-                    page.Children.Add(child);
-                    matched++;
+                    if (id == "home") continue;
+                    var temp = new StackPanel();
+                    Fill(id, temp);
+                    foreach (var child in temp.Children.OfType<FrameworkElement>().ToList())
+                    {
+                        temp.Children.Remove(child);
+                        var sb = new System.Text.StringBuilder();
+                        CollectText(child, sb);
+                        _searchIndex.Add((secTitle, child, sb.ToString()));
+                    }
                 }
+            }
+            foreach (var (secTitle, child, text) in _searchIndex)
+            {
+                if (!text.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) && !secTitle.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)) continue;
+                page.Children.Add(new TextBlock { Text = secTitle, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent, Margin = new Thickness(2, 4, 0, 6) });
+                page.Children.Add(child);
+                matched++;
             }
             if (matched == 0)
                 page.Children.Add(Note("Nenhuma opção encontrada para essa busca. Tente termos como \"aurora\", \"jarvis\", \"água\", \"tarefas\", \"atalho\" ou \"discord\"."));
@@ -293,22 +329,24 @@ public abstract class DarkWindow : Window
         _scroll.ScrollToVerticalOffset(offset);
     }
 
-    static bool MatchesSearch(DependencyObject root, string query)
+    // Gathers every visible text of a block once (same rules the old per-keystroke match used).
+    static void CollectText(DependencyObject root, System.Text.StringBuilder sb)
     {
-        if (root is TextBlock tb && tb.Text.Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
-        if (root is ContentControl { Content: string s } && s.Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
+        if (root is TextBlock tb) sb.Append(tb.Text).Append('\n');
+        if (root is ContentControl { Content: string s }) sb.Append(s).Append('\n');
         var count = VisualTreeHelper.GetChildrenCount(root);
         if (count == 0 && root is Panel panel)
         {
-            foreach (UIElement child in panel.Children)
-                if (MatchesSearch(child, query)) return true;
-            return false;
+            foreach (UIElement child in panel.Children) CollectText(child, sb);
+            return;
         }
         if (count == 0 && root is Decorator dec && dec.Child != null)
-            return MatchesSearch(dec.Child, query);
+        {
+            CollectText(dec.Child, sb);
+            return;
+        }
         for (var i = 0; i < count; i++)
-            if (MatchesSearch(VisualTreeHelper.GetChild(root, i), query)) return true;
-        return false;
+            CollectText(VisualTreeHelper.GetChild(root, i), sb);
     }
 
     protected abstract void Fill(string section, Panel page);

@@ -28,6 +28,9 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
   **letra sincronizada** na ilha e em tela cheia (modo karaokê), vários players ao mesmo tempo.
 - **Sistema:** volume (role o mouse para ajustar), brilho do monitor (DDC/CI), CPU, memória, disco, bateria do notebook
   e dos fones/mouses **Bluetooth**, queda e volta da **internet**, **progresso dos downloads** do navegador.
+- **Barras de volume e brilho:** `Ctrl+Alt+B` faz sair das bordas da tela duas barrinhas no tema da ilha: à esquerda o volume
+  **só do Spotify** (clique direito muta), à direita o brilho do monitor. Arraste, clique ou role a rodinha; o mesmo atalho
+  guarda. Quando o valor muda por outro caminho, a barra aparece por um instante.
 - **Avisos:** notificações do Windows com o ícone do app (WhatsApp, Teams, e-mail…), **microfone e câmera em uso** e por
   qual app, quem entra e sai da **call do Discord** com foto, Caps Lock e Num Lock, e o que você copiou.
 - **Produtividade:** timer e Pomodoro com **modo foco** (segura as notificações), tarefas com prazo, lembrete de água,
@@ -104,7 +107,7 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
   rouba o foco, segue a janela ativa em vários monitores (cada um com sua escala).
 - **Modo jogo:** num jogo em tela cheia as notificações esperam e voltam num resumo quando ele fecha, e um medidor
   discreto no topo mostra **FPS**, temperatura e uso da placa de vídeo e o uso do processador.
-- Atalhos para tudo (`Ctrl+Alt+D/M/T/A/C/K/J/F/L/O`), trocáveis nas configurações.
+- Atalhos para tudo (`Ctrl+Alt+D/M/T/A/C/K/J/F/L/O/B`), trocáveis nas configurações.
 - **Demonstração** guiada na primeira vez.
 
 **O que roda só no seu PC e o que usa internet**
@@ -147,6 +150,7 @@ Site: **[theuslpszbr15.github.io/dynamic-island-windows](https://theuslpszbr15.g
 | **Volume** — barra ao mudar o volume (role o mouse sobre ela para ajustar). | <img src="docs/img/04-volume.png" width="380"> |
 | **Agentes de IA** — azul trabalhando, laranja precisa de você, verde concluído. | <img src="docs/img/09-agent-alert.png" width="380"> |
 | **Jarvis** — o assistente [JARVIS](https://github.com/theuslpszbr15/JARVIS) dentro da ilha: toque **Ctrl+Alt+J** para escrever, segure para falar, ou diga "Ei Jarvis". A ilha abre na página dele, com o brilho de voz do QuickVoice (as cores sobem da borda seguindo a sua voz e a do Jarvis). Com a chave grátis da Groq ele executa tarefas (apps, sites, música, timer, lembretes, tarefas, Bloco de Notas, arquivos, ler a tela, scripts aprovados, plugins MCP e controle do computador com travas) e lembra das suas preferências. Sem chave, IA (Qwen 2.5 1.5B), voz (Piper) e microfone (whisper.cpp) rodam neste PC; baixe em *Configurações → Jarvis* (cada arquivo conferido por SHA-256). | <img src="docs/img/46-jarvis-page.png" width="380"> |
+| **Barras de volume e brilho** — `Ctrl+Alt+B` mostra, nas bordas da tela, o volume do Spotify (esquerda) e o brilho do monitor (direita). | |
 | **Sistema** — CPU, memória, disco, bateria, **brilho da tela** (arraste a barra) e bateria dos fones/mouses **Bluetooth** (avisa quando está acabando). | <img src="docs/img/32-system-brightness-bt.png" width="380"> |
 | **Agenda** — calendário do mês e o clima de agora na sua cidade (wttr.in). | <img src="docs/img/33-calendar-weather.png" width="380"> |
 | **Reunião em 5 min** — com o link secreto iCal do Google Agenda ou do Outlook (ou o Outlook clássico aberto no PC), a ilha avisa 10, 5 e 1 minuto antes de cada reunião, com o botão **Entrar** (Teams, Meet, Zoom, Webex), e mostra as próximas na página Agenda. Reuniões que se repetem entram certinho. | |
@@ -165,7 +169,7 @@ Site: **[theuslpszbr15.github.io/dynamic-island-windows](https://theuslpszbr15.g
 - **Vários monitores:** fica na tela principal, numa tela escolhida ou segue a janela ativa (respeita a escala de cada monitor).
 - Some sozinha com app em tela cheia e não rouba o foco.
 - **Atalhos:** `Ctrl+Alt+D` esconde/mostra a ilha, `Ctrl+Alt+M` mídia, `Ctrl+Alt+T` timer, `Ctrl+Alt+A` agentes, `Ctrl+Alt+C` agenda,
-  `Ctrl+Alt+K` tarefas e foco, `Ctrl+Alt+J` Jarvis, `Ctrl+Alt+F` ditado, `Ctrl+Alt+L` tradução, `Ctrl+Alt+O` texto da tela (OCR).
+  `Ctrl+Alt+K` tarefas e foco, `Ctrl+Alt+J` Jarvis, `Ctrl+Alt+F` ditado, `Ctrl+Alt+L` tradução, `Ctrl+Alt+O` texto da tela (OCR), `Ctrl+Alt+B` barras de volume e brilho.
   Dá para trocar as teclas em *Configurações → Geral*; se outro app já usa um atalho, a ilha avisa.
 - **Esconder:** `Ctrl+Alt+D`, clique no ícone da bandeja ou *Esconder por 1 hora* no menu. Escondida, nada aparece (nem avisos).
 - **Vídeos não incomodam:** YouTube, Netflix, Prime Video, Twitch… não abrem aviso nem deixam a pílula aberta (dá para ligar em *Mostrar na ilha → Vídeos*).
@@ -308,6 +312,8 @@ Testes: `dotnet test tests/DynamicIsland.Tests` (Windows) e `cd android && gradl
 roda os dois em cada push e pull request. Falhas ficam em `%APPDATA%\DynamicIsland\error.log`; as configurações são salvas
 de forma atômica, com a versão anterior em `settings.json.bak`.
 
+O que está feito, o que falta e o que ficou de fora: [ROADMAP.md](ROADMAP.md).
+
 Para um fork: troque `UpdateRepository` em `DynamicIsland.csproj` (atualizações e links) e `Company` (nome em *Aplicativos*).
 
 | Arquivo | Conteúdo |
@@ -315,6 +321,7 @@ Para um fork: troque `UpdateRepository` em `DynamicIsland.csproj` (atualizaçõe
 | `IslandWindow.xaml(.cs)` | Interface, animação de mola, estados e páginas |
 | `IslandWindow.Activities.cs` | Timer, notificações e indicador de microfone/câmera |
 | `IslandWindow.Extras.cs` | Permissões, pílula de info (área de transferência, Caps Lock), atalhos, letras, players, brilho, Bluetooth, agenda |
+| `EdgeBarWindow.cs`, `IslandWindow.EdgeBars.cs`, `Services/AppVolumeService.cs` | Barras laterais de volume (só o Spotify) e brilho |
 | `DesktopPetWindow.cs`, `RecapWindow.cs` | Mascote na área de trabalho e resumo da semana |
 | `Services/Updater.cs`, `LyricsService.cs`, `WeatherService.cs` | Atualização pelo GitHub, letras (LRCLIB) e clima (wttr.in) |
 | `Services/Brightness.cs`, `BluetoothBattery.cs`, `AgentStats.cs` | Brilho (DDC/CI e WMI), bateria Bluetooth e estatísticas locais |

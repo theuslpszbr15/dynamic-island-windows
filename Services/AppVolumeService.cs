@@ -57,19 +57,27 @@ public sealed class AppVolumeService : IDisposable
         finally { _busy.Release(); }
     }
 
-    /// <summary>Sets the app's volume (0..1); the poll then reports it back.</summary>
+    /// <summary>Reads the volume right away (a slider just came into view).</summary>
+    public void SampleNow() => Sample();
+
+    float? _pending;
+
+    /// <summary>Sets the app's volume (0..1); only the latest value of a quick series (a drag) is written.</summary>
     public async void Set(float level)
     {
-        if (!await _busy.WaitAsync(0)) return;
+        _pending = level;
+        await _busy.WaitAsync();
         try
         {
+            if (_pending is not { } target) return; // an earlier call already wrote it
+            _pending = null;
             var state = await Task.Run(() => WithSession(volume =>
             {
                 var ctx = Guid.Empty;
-                volume.SetMasterVolume(Math.Clamp(level, 0f, 1f), ref ctx);
-                if (level > 0) volume.SetMute(false, ref ctx);
+                volume.SetMasterVolume(Math.Clamp(target, 0f, 1f), ref ctx);
+                if (target > 0) volume.SetMute(false, ref ctx);
             }));
-            _ = _ui.InvokeAsync(() => Changed?.Invoke(state?.Level ?? level, state?.Muted ?? false, state != null));
+            _ = _ui.InvokeAsync(() => Changed?.Invoke(state?.Level ?? target, state?.Muted ?? false, state != null));
         }
         catch { }
         finally { _busy.Release(); }

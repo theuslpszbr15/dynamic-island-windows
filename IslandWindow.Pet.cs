@@ -37,6 +37,7 @@ public partial class IslandWindow
         ApplyGlowLook();
         GlowLayers.Visibility = GlowRim.Visibility = Vis(_transient == Transient.Approval && _settings.GlowLook);
         ApplyInk(IslandThemes.IsLight(_settings.Theme));
+        ApplyEdgeLook(ground.Color);
         MenuPalette.For(_settings.Theme).ApplyToResources();
 
         var pet = PetOn;
