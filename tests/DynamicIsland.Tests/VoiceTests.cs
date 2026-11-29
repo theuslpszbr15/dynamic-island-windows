@@ -15,7 +15,17 @@ public class VoiceTests
     [InlineData(@"Print salvo em C:\Users\Matheus Lopes.DESKTOP\Pictures\Screenshots\Jarvis 2026-11-28 184712.png. Está no Chat.", "Print salvo em o arquivo. Está no Chat.")]
     [InlineData("Pronto.\n📎 C:\\Users\\a\\b.png", "Pronto.")]
     [InlineData("Bora lá 🚀 tudo certo ✅!", "Bora lá tudo certo !")]
+    [InlineData("O link é https://www.youtube.com/watch?v=abc123 pronto.", "O link é youtube.com pronto.")]
     public void SpeechTextDropsMarkdown(string text, string spoken) => Assert.Equal(spoken, Jarvis.SpeechText(text));
+
+    [Fact]
+    public void LongAnswersAreSpokenOnlyAtTheStart()
+    {
+        var text = string.Concat(Enumerable.Repeat("Uma API é um contrato entre programas. ", 20));
+        var spoken = Jarvis.SpeechText(text);
+        Assert.True(spoken.Length < 420, spoken);
+        Assert.EndsWith("O resto está na tela.", spoken);
+    }
 
     [Theory]
     [InlineData("Ei, Jarvis.", true)]

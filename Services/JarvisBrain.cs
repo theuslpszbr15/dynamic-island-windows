@@ -37,6 +37,8 @@ public interface IJarvisHost
     Task<string> ShortcutAsync(string action);
     /// <summary>A picture of the screen the person is on (without the island), saved with the other prints; its path, null on failure.</summary>
     Task<string?> TakeScreenshotAsync();
+    /// <summary>Closes the windows of an app (like clicking X, never forced); what happened.</summary>
+    string CloseApp(string name);
 }
 
 /// <summary>
@@ -221,6 +223,10 @@ public sealed class JarvisBrain
         var name = _name().Trim();
         var prompt = $"Você é o Jarvis, assistente pessoal de PC {(name.Length > 0 ? "de " + name : "do usuário")}, e vive na Dynamic Island do Windows. " +
                      "Fale sempre em português do Brasil, de forma curta e natural (suas respostas são lidas em voz alta: sem markdown, sem emojis, sem listas longas). " +
+                     "Responda em no máximo duas ou três frases, a não ser que peçam detalhes. Não termine com ofertas como 'se precisar é só falar', " +
+                     "não repita a pergunta e não diga caminhos de arquivo nem links por extenso. " +
+                     "Só faça ações que o usuário pediu: para uma pergunta (uma conta, um fato, uma explicação) apenas responda, sem abrir programas, " +
+                     "sites nem mexer na música. Se o pedido for ambíguo e a ação mudar algo (pular música, apagar, fechar), pergunte antes. " +
                      "Tom amigável com um toque leve de humor. Use as ferramentas para agir de verdade no PC e nunca diga que fez algo sem chamar a ferramenta. " +
                      "Cada pedido de ação é novo: chame a ferramenta de novo mesmo que a conversa mostre que você já fez algo igual antes. " +
                      "Para informações atuais use buscar_web ou clima. Se pedirem um resumo do dia, combine hora_data, clima e ler_notas. " +
@@ -285,14 +291,14 @@ public sealed class JarvisBrain
             {
                 cancel.ThrowIfCancellationRequested();
                 JsonObject message;
-                try { message = await CallAsync(key, messages, tools, cancel); }
+                try { message = await CallAsync(key, messages, tools, cancel, lean); }
                 catch (TooLargeException) when (!lean)
                 {
                     // the free plan caps tokens per request: drop the plugins' tools and the old turns
                     lean = true;
                     tools = new JsonArray([.. Tools.Select(t => t!.DeepClone())]);
                     for (var i = 0; i < past.Count; i++) messages.RemoveAt(1);
-                    message = await CallAsync(key, messages, tools, cancel);
+                    message = await CallAsync(key, messages, tools, cancel, lean: true);
                 }
                 var calls = message["tool_calls"] as JsonArray;
                 if (calls is not { Count: > 0 })
@@ -353,8 +359,10 @@ public sealed class JarvisBrain
         }
     }
 
+    // only real browser work (fill, click, log in, download from a page) needs the plugin's tools; "abre o youtube" is abrir_site
     static bool NeedsPlugins(string text) =>
-        Regex.IsMatch(text, @"https?://|www\.|\.com|\.br\b|\bsite|navegador|p[áa]gina|formul[áa]rio|\blogin|\bbaix(e|ar)|\bentr(e|ar) no|youtube|google|chrome|edge|plugin",
+        Regex.IsMatch(text, @"navegador|formul[áa]rio|preench|\bclic|\blogin|fa(z|ça|zer) login|\bentr(a|e|ar) n[ao] (minha )?conta|" +
+                            @"\bbaix(a|e|ar)\b.*\b(d[oa]|n[oa]) (site|p[áa]gina)|\b(n[oa]|d[oa]) (site|p[áa]gina)\b.*\b(pega|ver|l[ê]|procura|clica)|plugin",
             RegexOptions.IgnoreCase);
 
     sealed class LimitException(double? wait) : Exception
@@ -364,7 +372,7 @@ public sealed class JarvisBrain
 
     sealed class TooLargeException : Exception;
 
-    async Task<JsonObject> CallAsync(string key, JsonArray messages, JsonArray tools, CancellationToken cancel)
+    async Task<JsonObject> CallAsync(string key, JsonArray messages, JsonArray tools, CancellationToken cancel, bool lean = false)
     {
         double? wait = null;
         bool badCall = false, tooLarge = false;
@@ -407,12 +415,13 @@ public sealed class JarvisBrain
             var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancel));
             return json?["choices"]?[0]?["message"] as JsonObject ?? throw new InvalidDataException("Resposta vazia da Groq.");
         }
-        if (tooLarge && wait == null) throw new TooLargeException();
+        // the backup model has the smaller cap: a lean request fits it now instead of waiting out the first one's limit
+        if (tooLarge && (wait == null || !lean)) throw new TooLargeException();
         if (badCall && wait == null) throw new InvalidDataException("O modelo se confundiu com as ferramentas. Tente pedir de outro jeito.");
         if (wait is <= 25)
         {
             await Task.Delay(TimeSpan.FromSeconds(wait.Value), cancel);
-            return await CallAsync(key, messages, tools, cancel);
+            return await CallAsync(key, messages, tools, cancel, lean);
         }
         throw new LimitException(wait);
     }
@@ -588,6 +597,8 @@ public sealed class JarvisBrain
     [
         Tool("abrir_site", "Abre um site no navegador (nome conhecido, domínio ou termo de busca).", new() { ["alvo"] = Str() }, "alvo"),
         Tool("abrir_app", "Abre um aplicativo instalado no PC (Calculadora, Bloco de Notas, Spotify, Discord, VS Code…).", new() { ["nome"] = Str() }, "nome"),
+        Tool("fechar_app", "Fecha as janelas de um programa aberto, como clicar no X (o programa ainda pode perguntar se quer salvar).",
+            new() { ["nome"] = Str() }, "nome"),
         Tool("hora_data", "Retorna dia da semana, data e hora atuais."),
         Tool("anotar", "Salva uma anotação rápida na memória permanente do Jarvis.", new() { ["texto"] = Str() }, "texto"),
         Tool("ler_notas", "Lê as anotações salvas."),
@@ -657,6 +668,7 @@ public sealed class JarvisBrain
                 "desfazer" => Undo((int)Math.Round(N("quantas"))),
                 "atalho" => await _host.ShortcutAsync(S("acao")),
                 "trazer_janela" => await _host.FocusWindowAsync(S("nome")),
+                "fechar_app" => OnHost(() => _host.CloseApp(S("nome"))),
                 "criar_pasta" => CreateFolder(S("nome")),
                 "listar_pasta" => ListFolder(S("caminho")),
                 "ler_arquivo" => ReadFile(S("caminho")),
@@ -693,6 +705,9 @@ public sealed class JarvisBrain
         else action();
         return done;
     }
+
+    static string OnHost(Func<string> action) =>
+        System.Windows.Application.Current?.Dispatcher is { } ui && !ui.CheckAccess() ? ui.Invoke(action) : action();
 
     static string Now() => DateTime.Now.ToString("dddd, dd/MM/yyyy, HH:mm", CultureInfo.GetCultureInfo("pt-BR"));
 

@@ -19,7 +19,7 @@ public sealed class ComputerAskWindow : Window
 
     public Task<ComputerAnswer> Answer => _answer.Task;
 
-    public ComputerAskWindow(string what, bool risky, bool offerRest, Drawing.Rectangle screen, Drawing.Point? point)
+    public ComputerAskWindow(string what, bool risky, bool offerRest, Drawing.Rectangle screen, Drawing.Point? point, Drawing.Point? islandBottom = null)
     {
         _screen = screen;
         WindowStyle = WindowStyle.None;
@@ -87,6 +87,8 @@ public sealed class ComputerAskWindow : Window
             var width = (int)(ActualWidth * scale);
             var x = _screen.Left + (_screen.Width - width) / 2;
             var y = _screen.Top + (int)(90 * scale);
+            // the island (topmost too) would cover it: open below its card when it's on this screen
+            if (islandBottom is { } ib && _screen.Contains(ib.X, Math.Max(_screen.Top, ib.Y - 1))) y = Math.Max(y, ib.Y + (int)(16 * scale));
             // keep the target visible: below it when the click is up top
             if (point is { } p && p.Y < y + ActualHeight * scale + 40) y = Math.Min(_screen.Bottom - (int)(ActualHeight * scale) - 20, p.Y + (int)(60 * scale));
             Native.SetWindowPos(new WindowInteropHelper(this).Handle, Native.HWND_TOPMOST, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);

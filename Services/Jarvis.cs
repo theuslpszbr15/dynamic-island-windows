@@ -502,6 +502,8 @@ public static class Jarvis
         text = Regex.Replace(text, "^" + JarvisBrain.Attachment + ".*$", "", RegexOptions.Multiline);
         // emojis are read by name ("foguete"): they stay on screen only
         text = Regex.Replace(text, @"[\p{Cs}\p{So}\uFE0F\u200D\u20E3]", "");
+        // links are spelled out letter by letter: say just the site
+        text = Regex.Replace(text, @"https?://(?:www\.)?([^/\s]+)\S*", "$1");
         // a full path is noise out loud (the Chat shows it): "C:\Users\...\foto.png" is just "o arquivo"
         text = Regex.Replace(text, @"[A-Za-z]:\\[^\n]*?\.[A-Za-z0-9]{2,5}\b|[A-Za-z]:\\(?:[^\\\n.,;]+\\)*[^\\\n.,;]*", "o arquivo");
         text = Regex.Replace(text, @"\*{1,3}|_{2,}|`+|^#+\s*", "", RegexOptions.Multiline);
@@ -510,7 +512,12 @@ public static class Jarvis
         text = Regex.Replace(text, "[“”\"«»]", "");
         text = Regex.Replace(text, @"\s*\n+\s*", ". ");
         text = Regex.Replace(text, @"([.!?:;,])(\s*\.)+(?=\s|$)", "$1");
-        return Regex.Replace(text, @"^[\s.]+|\s{2,}", m => m.Index == 0 ? "" : " ").Trim();
+        text = Regex.Replace(text, @"^[\s.]+|\s{2,}", m => m.Index == 0 ? "" : " ").Trim();
+        // a long answer is read on screen: out loud only its start, up to a sentence end
+        const int Spoken = 320;
+        if (text.Length <= Spoken + 60) return text;
+        var end = text.LastIndexOfAny(['.', '!', '?'], Spoken);
+        return (end > 80 ? text[..(end + 1)] : text[..Spoken].TrimEnd() + "…") + " O resto está na tela.";
     }
 
     /// <summary>Says the text with the Piper voice, or the Windows Portuguese voice without it (stops what was being

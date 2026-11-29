@@ -84,24 +84,49 @@ public partial class IslandWindow : IJarvisHost
     {
         name = name.Trim();
         if (name.Length == 0) return "Diga qual janela.";
-        var own = Environment.ProcessId;
-        var windows = Native.TitledWindows().Where(w => Native.ProcessOf(w.Hwnd) != own).ToList();
-        var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
-        const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
-        var found = windows.FirstOrDefault(w => compare.IndexOf(w.Title, name, Loose) >= 0);
-        // "bloco de notas" → notepad.exe, whatever the window is called
-        if (found.Hwnd == IntPtr.Zero && Jarvis.FindApp(name) is { } app && Path.GetFileNameWithoutExtension(app.Target) is { Length: > 0 } exe)
-            found = windows.FirstOrDefault(w =>
-            {
-                try { return Process.GetProcessById(Native.ProcessOf(w.Hwnd)).ProcessName.Equals(exe, StringComparison.OrdinalIgnoreCase); }
-                catch (ArgumentException) { return false; }
-            });
+        var found = FindWindow(name).FirstOrDefault();
         if (found.Hwnd == IntPtr.Zero) return $"Não há nenhuma janela aberta de \"{name}\". Dá para abrir com abrir_app.";
         _jarvisWindow?.Close();
         await Task.Delay(80);
         var front = Native.BringForward(found.Hwnd);
         _jarvisTarget = found.Hwnd;
         return front ? $"Trouxe \"{found.Title}\" para frente." : $"O Windows não deixou trazer \"{found.Title}\" para frente; ela está piscando na barra de tarefas.";
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+
+    string IJarvisHost.CloseApp(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "Diga qual programa.";
+        var windows = FindWindow(name);
+        if (windows.Count == 0) return $"Não há nenhuma janela aberta de \"{name}\".";
+        // like clicking X: the program can still ask to save; never killed
+        foreach (var (hwnd, _) in windows) PostMessage(hwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+        return windows.Count == 1 ? $"Fechei \"{windows[0].Title}\"." : $"Fechei {windows.Count} janelas de {name}.";
+    }
+
+    /// <summary>Open windows (not the island's, not Explorer's desktop) whose title has <paramref name="name"/>, else the windows
+    /// of the app with that name; the best match first.</summary>
+    static List<(IntPtr Hwnd, string Title)> FindWindow(string name)
+    {
+        var own = Environment.ProcessId;
+        var windows = Native.TitledWindows().Where(w => Native.ProcessOf(w.Hwnd) != own).ToList();
+        var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+        const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+        string Exe(IntPtr hwnd)
+        {
+            try { return Process.GetProcessById(Native.ProcessOf(hwnd)).ProcessName; }
+            catch (ArgumentException) { return ""; }
+        }
+        var byExe = windows.Where(w => compare.IndexOf(Exe(w.Hwnd), name.Replace(" ", ""), Loose) >= 0).ToList();
+        if (byExe.Count > 0) return byExe;
+        var byTitle = windows.Where(w => compare.IndexOf(w.Title, name, Loose) >= 0).ToList();
+        if (byTitle.Count > 0) return byTitle;
+        // "bloco de notas" → notepad.exe, whatever the window is called
+        if (Jarvis.FindApp(name) is { } app && Path.GetFileNameWithoutExtension(app.Target) is { Length: > 0 } exe)
+            return windows.Where(w => Exe(w.Hwnd).Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
+        return [];
     }
 
     static readonly Dictionary<string, (byte Modifier, byte Key, string Name)> JarvisShortcuts = new()

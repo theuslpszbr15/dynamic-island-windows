@@ -15,6 +15,17 @@ public partial class IslandWindow
 {
     CancellationTokenSource? _computer;
     ComputerAskWindow? _computerAsk;
+
+    /// <summary>Where the island's card ends on screen (physical pixels), so windows of ours open below it, not behind it.</summary>
+    Drawing.Point? IslandBottom()
+    {
+        try
+        {
+            var p = Island.PointToScreen(new System.Windows.Point(Island.ActualWidth / 2, Math.Max(Island.ActualHeight, 230)));
+            return new Drawing.Point((int)p.X, (int)p.Y);
+        }
+        catch (InvalidOperationException) { return null; }
+    }
     string? _computerStop;
 
     public bool ComputerBusy => _computer != null;
@@ -222,7 +233,8 @@ public partial class IslandWindow
                 ComputerShow(asking ? "Esperando sua permissão: " + what : what, step);
                 if (asking)
                 {
-                    _computerAsk = new ComputerAskWindow(what + (action.Reason.Length > 0 ? $"\n{action.Reason}" : ""), risky, offerRest: !risky && askAll, screen, point);
+                    _computerAsk = new ComputerAskWindow(what + (action.Reason.Length > 0 ? $"\n{action.Reason}" : ""), risky, offerRest: !risky && askAll, screen, point,
+                        IslandBottom());
                     _computerAsk.Show();
                     if (ComputerTestFolder != null)
                     {
