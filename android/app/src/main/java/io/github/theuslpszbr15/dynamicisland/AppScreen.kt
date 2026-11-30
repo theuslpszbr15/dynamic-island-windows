@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -103,6 +104,7 @@ fun AppScreen(
     onPause: () -> Unit,
     onFixNotifications: () -> Unit = {},
     onRemote: (String, Int) -> Unit = { _, _ -> },
+    onSwitch: (Pairing) -> Unit = {},
 ) {
     val context = LocalContext.current
     var connecting by remember { mutableStateOf(false) }
@@ -112,7 +114,7 @@ fun AppScreen(
         when {
             // first run: the island needs Android's permissions before anything else
             !setupDone -> SetupScreen(onDone = { Setup.finish(context); setupDone = true })
-            showSettings -> SettingsScreen(state, onBack = { showSettings = false }, onUnpair, onRetry, onPause)
+            showSettings -> SettingsScreen(state, onBack = { showSettings = false }, onUnpair, onRetry, onPause, onSwitch)
             // No PC needed to open the app: the island works on its own, pairing is the extra
             state.pairing == null && !connecting -> LocalScreen(onConnect = { connecting = true }, onSettings = { showSettings = true })
             state.pairing == null -> PairScreen(onScan, onPaste, onBack = { connecting = false })
@@ -263,6 +265,7 @@ private fun SettingsScreen(
     onUnpair: () -> Unit,
     onRetry: () -> Unit,
     onPause: () -> Unit,
+    onSwitch: (Pairing) -> Unit = {},
 ) {
     var confirmUnpair by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -281,6 +284,7 @@ private fun SettingsScreen(
                     UiSecondary("Desparear deste PC", { confirmUnpair = true }, Modifier.fillMaxWidth(), danger = true)
                 }
             }
+            SavedPcsCard(state.pairing, onSwitch)
             IslandSettingsCard()
             IslandFilterCard()
             AppUpdateCard()
@@ -299,6 +303,29 @@ private fun SettingsScreen(
 }
 
 // ───────────────────────── with a PC ─────────────────────────
+
+/** The other PCs paired on this phone (home, work…): "Usar este" connects to it without scanning again. */
+@Composable
+private fun SavedPcsCard(current: Pairing?, onSwitch: (Pairing) -> Unit) {
+    val context = LocalContext.current
+    var version by remember { mutableStateOf(0) }
+    val others = remember(current, version) {
+        PairingStore.saved(context).filterNot { it.fingerprint == current?.fingerprint }
+    }
+    if (others.isEmpty()) return
+    UiCard {
+        UiCardTitle("PCs salvos", "Os outros PCs pareados neste celular. Troque sem escanear de novo; só um fica ligado por vez.")
+        others.forEach { pc ->
+            UiRow(pc.name, note = pc.host, icon = R.drawable.ic_pc)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UiPrimary("Usar este", { onSwitch(pc) }, Modifier.weight(1f))
+                UiSecondary("Esquecer", { PairingStore.forget(context, pc.fingerprint); version++ }, Modifier.weight(1f), danger = true)
+            }
+        }
+    }
+}
+
+// ───────────────────────── with a PC (home) ─────────────────────────
 
 @Composable
 private fun HomeScreen(
@@ -322,6 +349,19 @@ private fun HomeScreen(
     }
     Column(Modifier.fillMaxSize()) {
         Header(title, onSettings = onSettings) { StatusLine(state) }
+        if (state.ringing) {
+            val context = LocalContext.current
+            // "Achar o celular" from the PC: one big button to stop it
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(Ui.CardShape).background(Ui.Text)
+                .clickable { Ringer.stop(context) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(painterResource(R.drawable.ms_phonelink_ring), null, tint = Ui.OnAction, modifier = Modifier.size(26.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("O PC está procurando este celular", color = Ui.OnAction, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("Toque para parar", color = Ui.OnAction.copy(alpha = 0.7f), fontSize = 13.sp)
+                }
+            }
+        }
         Box(Modifier.weight(1f)) {
             when (tab) {
                 0 -> AgentsTab(state, focused, onAllow, onDeny, onRetry, onScan, onFixNotifications)
@@ -558,7 +598,10 @@ private fun JarvisTab(state: LinkUi) {
         result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(::ask)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), reverseLayout = state.jarvis.isNotEmpty()) {
+        val history = state.pcJarvis
+        if (history != null) {
+            JarvisChat(history, state.jarvis, ::ask, Modifier.weight(1f))
+        } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), reverseLayout = state.jarvis.isNotEmpty()) {
             if (state.jarvis.isEmpty()) item {
                 UiCard {
                     UiChip(R.drawable.ms_auto_awesome, size = 42.dp)
@@ -595,6 +638,83 @@ private fun JarvisTab(state: LinkUi) {
                     tint = if (question.isBlank()) Ui.Text else Ui.OnAction, modifier = Modifier.size(22.dp))
             }
         }
+    }
+}
+
+/** One line of the chat: a message from the PC's conversation, or a question from here still on its way. */
+private data class ChatLine(val key: String, val user: Boolean, val text: String, val asked: String?, val pending: Boolean = false,
+    val error: Boolean = false)
+
+/** The PC's whole conversation with Jarvis (PC and phone), like the Chat in the PC's settings: search, and on each
+ * message Copiar and Refazer (asks the question again). */
+@Composable
+private fun JarvisChat(history: List<PcTurn>, local: List<JarvisTurn>, ask: (String) -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val lines = remember(history, local) {
+        var lastAsked: String? = null
+        val fromPc = history.mapIndexed { i, t ->
+            if (t.user) lastAsked = t.text
+            ChatLine("pc$i", t.user, t.text, if (t.user) t.text else lastAsked)
+        }
+        // what was asked here and isn't in the PC's list yet (done answers come back in the list)
+        val waiting = local.filter { it.state != "done" }.flatMap { t ->
+            listOf(ChatLine("q${t.id}", true, t.question, t.question),
+                ChatLine("a${t.id}", false, if (t.state == "error") t.answer else "Pensando…", t.question,
+                    pending = t.state != "error", error = t.state == "error"))
+        }
+        fromPc + waiting
+    }
+    val shown = remember(lines, query) {
+        val q = Chat.fold(query.trim())
+        if (q.isEmpty()) lines else lines.filter { Chat.fold(it.text).contains(q) }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (searching) OutlinedTextField(
+                value = query, onValueChange = { query = it.take(80) }, singleLine = true,
+                placeholder = { Text("Buscar na conversa") }, modifier = Modifier.weight(1f), shape = Ui.ButtonShape,
+            ) else Text(if (lines.isEmpty()) "Nenhuma conversa ainda" else "Conversa com o Jarvis do PC", color = Ui.Muted, fontSize = 13.sp,
+                modifier = Modifier.weight(1f))
+            IconButton(R.drawable.ms_search) { searching = !searching; if (!searching) query = "" }
+        }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), reverseLayout = query.isBlank()) {
+            if (shown.isEmpty()) item {
+                Text(if (query.isBlank()) "O que você pedir ao Jarvis, aqui ou no PC, aparece nesta conversa."
+                else "Nada encontrado para “${query.trim()}”.", color = Ui.Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+            }
+            val ordered = if (query.isBlank()) shown.reversed() else shown
+            items(ordered, key = { it.key }) { line ->
+                ChatBubble(line, onCopy = {
+                    FileReceiver.copy(context, line.text)
+                    android.widget.Toast.makeText(context, "Copiado", android.widget.Toast.LENGTH_SHORT).show()
+                }, onRedo = line.asked?.takeIf { !line.pending }?.let { asked -> { ask(asked) } })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(line: ChatLine, onCopy: () -> Unit, onRedo: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (line.user) Alignment.End else Alignment.Start) {
+        Text(line.text, color = when { line.error -> Ui.Warn; line.pending -> Ui.Muted; else -> Ui.Text }, fontSize = 15.sp,
+            modifier = (if (line.user) Modifier.widthIn(max = 300.dp).background(Ui.Raised, RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+            else Modifier.fillMaxWidth(0.92f).background(Ui.Card, RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)))
+                .padding(horizontal = 14.dp, vertical = 10.dp))
+        if (!line.pending) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+            SmallAction(R.drawable.ms_content_copy, "Copiar", onCopy)
+            if (onRedo != null) SmallAction(R.drawable.ms_refresh, "Refazer", onRedo)
+        }
+    }
+}
+
+@Composable
+private fun SmallAction(icon: Int, label: String, onClick: () -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(painterResource(icon), contentDescription = null, tint = Ui.Muted, modifier = Modifier.size(15.dp))
+        Text(label, color = Ui.Muted, fontSize = 12.sp)
     }
 }
 

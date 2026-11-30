@@ -49,10 +49,12 @@ class LinkService : Service() {
                     Link.pruneExpired(this@LinkService)
                     FileSender.pruneExpired(this@LinkService)
                 }, 1, 1, TimeUnit.SECONDS)
+                scheduleWithFixedDelay({ Link.sendBattery() }, BATTERY_EVERY_S, BATTERY_EVERY_S, TimeUnit.SECONDS)
                 scheduleWithFixedDelay(::tryLanAgain, LAN_CHECK_MS, LAN_CHECK_MS, TimeUnit.MILLISECONDS)
             }
             watchNetwork()
             FileSender.load(this)
+            BatteryWatcher.start(this)
             IslandOverlay.linkRunning(this, true)
         }
         // started again after "Ligações no PC" was turned on: the receiver comes in now
@@ -184,6 +186,8 @@ class LinkService : Service() {
             // and what the phone still wants to send is offered again
             Link.client?.let(FileSender::announce)
             Link.client?.let(IslandFilter::announce)
+            Link.forgetBattery()
+            ticker?.execute { Link.sendBattery() }
         }
 
         override fun onRelay(relay: String?, relayKey: String?) {
@@ -230,6 +234,7 @@ class LinkService : Service() {
         override fun onClip(text: String) = ClipSync.fromPc(this@LinkService, text)
         override fun onPcNotify(app: String, title: String, body: String) = Notifications.pcNotice(this@LinkService, app, title, body)
         override fun onJarvis(id: String, state: String, text: String) = Link.jarvisAnswer(id, state, text)
+        override fun onRing() { Ringer.ring(this@LinkService) }
 
         override fun onWake(mac: String, broadcast: String) = Wake.save(this@LinkService, mac, broadcast)
 
@@ -281,6 +286,8 @@ class LinkService : Service() {
         private val BACKOFF_MS = longArrayOf(2_000, 5_000, 10_000, 30_000, 60_000)
         /** How often a relay link checks whether the PC is reachable directly again. */
         private const val LAN_CHECK_MS = 60_000L
+        /** How often the battery is checked for the PC (sent only when it changed). */
+        private const val BATTERY_EVERY_S = 30L
         /** The PC keeps at most 20 offers at a time (they wait a day); more than that isn't a person dropping files. */
         private const val MAX_FILE_OFFERS = 20
         /** How long after welcome the PC's offers have to come again before the old ones are dropped. */

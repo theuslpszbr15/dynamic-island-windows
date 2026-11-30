@@ -56,6 +56,7 @@ public sealed partial class SettingsWindow
 
         // the attachment waiting to go with the next message
         string? attachName = null, attachText = null;
+        byte[]? attachJpeg = null;
         var chipText = new TextBlock { Foreground = Brushes.White, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 460 };
         var chipClose = new TextBlock
         {
@@ -75,6 +76,7 @@ public sealed partial class SettingsWindow
         {
             attachName = name;
             attachText = text;
+            if (name == null) attachJpeg = null;
             chipText.Text = label;
             chip.Visibility = name != null ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -83,12 +85,13 @@ public sealed partial class SettingsWindow
         async Task AttachImage(System.Windows.Media.Imaging.BitmapSource image, string name)
         {
             SetAttachment(name, null, $"{name} · lendo o texto…");
+            attachJpeg = ChatJpeg(image);
             string? text;
             using (var bitmap = ScreenOcr.FromBitmapSource(image)) text = await ScreenOcr.ReadAsync(bitmap);
             if (attachName != name) return;
             text = text?.Trim();
             SetAttachment(name, string.IsNullOrEmpty(text) ? "(nenhum texto encontrado na imagem)" : text,
-                string.IsNullOrEmpty(text) ? $"{name} · sem texto para ler" : $"{name} · {text.Length} letras lidas");
+                JarvisBrain.HasKey ? $"{name} · o Jarvis vê a imagem" : string.IsNullOrEmpty(text) ? $"{name} · sem texto para ler" : $"{name} · {text.Length} letras lidas");
         }
 
         async Task AttachFile(string path)
@@ -201,8 +204,9 @@ public sealed partial class SettingsWindow
             if (text.Length == 0) text = "O que é isto? Explique de forma simples.";
             var full = $"{text}\n\n[Anexo: {attachName}]\n{attachText}";
             var shown = $"[{attachName}] {text}";
+            var jpeg = attachJpeg;
             SetAttachment(null, null, "");
-            _ = island.AskJarvisAsync(full, fromChat: true, shown: shown);
+            _ = island.AskJarvisAsync(full, fromChat: true, shown: shown, image: jpeg, imageQuestion: text);
         }
 
         send.Click += (_, _) => { Send(); input.Focus(); };
@@ -342,17 +346,7 @@ public sealed partial class SettingsWindow
                 });
             if (query.Length > 0)
             {
-                var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
-                const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
-                // a match brings its pair along: the question with its answer
-                var keep = new SortedSet<int>();
-                for (var i = 0; i < turns.Count; i++)
-                    if (compare.IndexOf(turns[i].Text, query, Loose) >= 0)
-                    {
-                        keep.Add(i);
-                        var pair = turns[i].User ? i + 1 : i - 1;
-                        if (pair >= 0 && pair < turns.Count) keep.Add(pair);
-                    }
+                var keep = ChatSearch.Find(turns.Select(t => (t.User, t.Text)).ToList(), query);
                 list.Children.Add(new TextBlock
                 {
                     Text = keep.Count == 0 ? $"Nada encontrado para \"{query}\"." : $"Mensagens com \"{query}\":",
@@ -465,6 +459,20 @@ public sealed partial class SettingsWindow
     static readonly HashSet<string> ChatTexts =
         [".txt", ".md", ".log", ".csv", ".json", ".xml", ".yaml", ".yml", ".ini", ".cs", ".js", ".ts", ".py", ".lua", ".html", ".css", ".kt", ".java", ".sql", ".ps1", ".bat"];
     const int ChatAttachChars = 6000;
+
+    /// <summary>The picture as the vision model gets it: JPEG, at most 1600 px wide (a full screen stays readable).</summary>
+    static byte[] ChatJpeg(System.Windows.Media.Imaging.BitmapSource image)
+    {
+        var scale = Math.Min(1.0, 1600.0 / image.PixelWidth);
+        System.Windows.Media.Imaging.BitmapSource source = scale < 1
+            ? new System.Windows.Media.Imaging.TransformedBitmap(image, new ScaleTransform(scale, scale))
+            : image;
+        var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 85 };
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(source));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
+    }
 
     static void Copy(string text)
     {

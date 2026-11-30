@@ -18,7 +18,16 @@ public partial class IslandWindow
         public string? Path { get; set; }
         public bool InClipboard { get; set; }
         public bool IsPrint { get; set; }
+        public bool SentToPhone { get; set; }
         public DateTime At { get; } = DateTime.Now;
+    }
+
+    // "Prints vão sozinhos pro celular": each new print once (the phone still asks before receiving)
+    void AutoSendShot(ScreenShot shot)
+    {
+        if (!_settings.PhoneAutoShots || !shot.IsPrint || shot.SentToPhone || !PhoneReady || SnapshotMode) return;
+        shot.SentToPhone = true;
+        _ = SendShotToPhoneAsync(shot);
     }
 
     ScreenShot? _shot, _shotShown;
@@ -76,10 +85,12 @@ public partial class IslandWindow
             shot.Path = path;
             shot.IsPrint = true;
             RefreshShot(shot);
+            AutoSendShot(shot);
             return;
         }
         _shot = new ScreenShot { Image = image, Path = path, IsPrint = true };
         ShowShot(_shot);
+        AutoSendShot(_shot);
     }
 
     /// <summary>From <see cref="OnClipboard"/>: false when the picture isn't this card's business (the old pill shows).</summary>
@@ -97,6 +108,9 @@ public partial class IslandWindow
         }
         _shot = new ScreenShot { Image = image, InClipboard = true, IsPrint = print };
         ShowShot(_shot);
+        // a print tool also saves the file a moment later: wait for it, so the phone gets the real file
+        var fresh = _shot;
+        _ = Task.Delay(1500).ContinueWith(_ => AutoSendShot(fresh), TaskScheduler.FromCurrentSynchronizationContext());
         return true;
     }
 

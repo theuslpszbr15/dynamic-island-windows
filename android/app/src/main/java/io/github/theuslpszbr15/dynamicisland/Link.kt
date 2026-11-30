@@ -16,6 +16,9 @@ enum class LinkStatus { Unpaired, Connecting, Connected, Offline, AuthFailed, Pa
 /** A question asked to the PC's Jarvis from the phone. [state]: "sent", "thinking", "done" or "error". */
 data class JarvisTurn(val id: String, val question: String, val answer: String = "", val state: String = "sent")
 
+/** One message of the PC's Jarvis conversation (PC and phone), as the PC keeps it. */
+data class PcTurn(val user: Boolean, val text: String)
+
 data class LinkUi(
     val pairing: Pairing? = null,
     val status: LinkStatus = LinkStatus.Unpaired,
@@ -38,6 +41,10 @@ data class LinkUi(
     val update: AppUpdate.Available? = null,
     /** The questions to the PC's Jarvis since the app opened, newest last. */
     val jarvis: List<JarvisTurn> = emptyList(),
+    /** The PC's whole Jarvis conversation, oldest first (PC 1.9.33 and later; null: the PC didn't send it). */
+    val pcJarvis: List<PcTurn>? = null,
+    /** "Achar o celular": the phone is ringing (the app shows a big Parar). */
+    val ringing: Boolean = false,
     /** Why the PC's virtual game controller doesn't work (no driver, switched off), or null. */
     val padProblem: String? = null,
 )
@@ -171,6 +178,24 @@ object Link {
 
     private const val MAX_JARVIS_TURNS = 20
     private const val JARVIS_ACK_MS = 12_000L
+
+    /** The last battery reading the PC heard (level, charging); null: send on the next try. */
+    @Volatile private var batterySent: Pair<Int, Boolean>? = null
+
+    /** A new connection: the PC hasn't heard the battery yet. */
+    fun forgetBattery() { batterySent = null }
+
+    /** Tells the PC the phone's battery when it changed (the island shows it and warns at 20% and 10%). */
+    fun sendBattery() {
+        val c = client ?: return
+        val b = BatteryWatcher.state.value ?: return
+        val now = b.percent to b.charging
+        if (now == batterySent) return
+        batterySent = now
+        io.execute {
+            try { c.battery(b.percent, b.charging) } catch (_: Exception) { batterySent = null }
+        }
+    }
 
     fun sendFilter(off: List<String>, at: Long) {
         val c = client ?: return

@@ -80,6 +80,7 @@ class MainActivity : FragmentActivity() {
                     onPause = { Link.pause(this) },
                     onFixNotifications = ::openNotificationSettings,
                     onRemote = ::remote,
+                    onSwitch = ::pair,
                 )
             }
         }
@@ -160,6 +161,7 @@ class MainActivity : FragmentActivity() {
 
     private fun unpair() {
         LinkService.stop(this)
+        PairingStore.load(this)?.let { PairingStore.forget(this, it.fingerprint) }
         PairingStore.clear(this)
         Link.update { LinkUi() }
     }

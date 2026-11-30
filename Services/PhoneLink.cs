@@ -112,6 +112,8 @@ public sealed partial class PhoneLink : IDisposable
     public event Action<string>? Type;
     /// <summary>A question for Jarvis typed or said on the phone: (id, text). The answer goes back with <see cref="PublishJarvis"/>.</summary>
     public event Action<string, string>? AskJarvis;
+    /// <summary>Raised on the UI thread: (device, level 0-100, charging) when a phone reports its battery.</summary>
+    public event Action<string, int, bool>? Battery;
     const int MaxTypeChars = 2000;
     const int MaxJarvisChars = 8000;
     /// <summary>Raised on the UI thread: (action, minutes) from the phone's remote control.</summary>
@@ -450,6 +452,36 @@ public sealed partial class PhoneLink : IDisposable
     public void PublishPad(string? problem) =>
         Broadcast(new JsonObject { ["type"] = "padState", ["problem"] = problem ?? "" }.ToJsonString());
 
+    /// <summary>"Achar o celular": the phones ring loudly (even on silent) until someone stops them there.</summary>
+    public void PublishRing() => Broadcast("""{"type":"ring"}""");
+
+    string? _jarvisHistory;
+
+    /// <summary>The Jarvis conversation (oldest first), for the phone's Jarvis tab; sent again to each phone that connects.</summary>
+    public void PublishJarvisHistory(IReadOnlyList<(bool User, string Text)> turns)
+    {
+        var line = JarvisHistoryLine(turns);
+        _jarvisHistory = line;
+        Broadcast(line);
+    }
+
+    /// <summary>Newest turns that fit well under the phone's 64 KB line limit (each cut to <see cref="MaxHistoryTurnChars"/>).</summary>
+    internal static string JarvisHistoryLine(IReadOnlyList<(bool User, string Text)> turns)
+    {
+        var kept = new List<JsonObject>();
+        var size = 0;
+        for (var i = turns.Count - 1; i >= 0; i--)
+        {
+            var text = Cut(turns[i].Text, MaxHistoryTurnChars);
+            size += Encoding.UTF8.GetByteCount(text) + 32;
+            if (size > MaxHistoryBytes) break;
+            kept.Insert(0, new JsonObject { ["u"] = turns[i].User, ["t"] = text });
+        }
+        return new JsonObject { ["type"] = "jarvisHistory", ["turns"] = new JsonArray([.. kept]) }.ToJsonString();
+    }
+
+    const int MaxHistoryTurnChars = 4000, MaxHistoryBytes = 48 * 1024;
+
     /// <summary>A notification shown on the PC's island, repeated on the phone (apps from 1.5.6 show it).</summary>
     public void PublishNotification(string app, string title, string body) =>
         Broadcast(new JsonObject { ["type"] = "pcNotify", ["app"] = Cut(app, 60), ["title"] = Cut(title, 120), ["body"] = Cut(body, 400) }.ToJsonString());
@@ -573,6 +605,7 @@ public sealed partial class PhoneLink : IDisposable
             }.ToJsonString());
             await peer.SendAsync(_sessions);
             await peer.SendAsync(_tray);
+            if (_jarvisHistory != null) await peer.SendAsync(_jarvisHistory);
             if (_pcState != null) await peer.SendAsync(_pcState);
             if (_filter is { } filter) await peer.SendAsync(filter);
             List<string> pending;
@@ -607,6 +640,10 @@ public sealed partial class PhoneLink : IDisposable
                         break;
                     case PhoneAction.Jarvis:
                         _ = _ui.InvokeAsync(() => AskJarvis?.Invoke(command.Id!, command.Text!));
+                        break;
+                    case PhoneAction.Battery:
+                        var device = peer.Device;
+                        _ = _ui.InvokeAsync(() => Battery?.Invoke(device, command.Minutes, command.Ok));
                         break;
                     case PhoneAction.Remote:
                         _ = _ui.InvokeAsync(() => Remote?.Invoke(command.Text!, command.Minutes));
@@ -704,7 +741,7 @@ public sealed partial class PhoneLink : IDisposable
     /// <summary>What the PC does with one JSON line from a phone. Serve's state machine, extracted so tests can
     /// drive it; <see cref="PhoneAction.None"/> means the line is fine but asks for nothing.</summary>
     internal enum PhoneAction { None, Ping, Decision, Open, Clip, Remote, Call, FileDecline, FileDone, SendOffer, SendCancel, Filter, Bye, Type, Jarvis,
-        Mouse, Button, Scroll, Key, Text, Pad }
+        Mouse, Button, Scroll, Key, Text, Pad, Battery }
 
     /// <summary>Text is the copied text (Clip), the remote action (Remote), the button / key name or the typed text;
     /// State/Name/Number describe a Call (State is also the button's click | double | down | up); Dx/Dy move or scroll.</summary>
@@ -769,6 +806,10 @@ public sealed partial class PhoneLink : IDisposable
                 return new PhoneCommand(PhoneAction.Filter, Kinds: kinds, At: atMs);
             case "bye":
                 return new PhoneCommand(PhoneAction.Bye);
+            // the phone's battery: Minutes is the level (0-100), Ok whether it charges
+            case "battery" when root.TryGetProperty("level", out var lv) && lv.TryGetInt32(out var level) && level is >= 0 and <= 100:
+                return new PhoneCommand(PhoneAction.Battery, Minutes: level,
+                    Ok: root.TryGetProperty("charging", out var ch) && ch.ValueKind == JsonValueKind.True);
             default:
                 return new PhoneCommand(PhoneAction.None);
         }

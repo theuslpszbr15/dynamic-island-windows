@@ -84,6 +84,22 @@ class ScreensTest {
         ),
     ))
 
+    /** PC 1.9.33: the whole conversation from the PC, Copiar and Refazer on each message, a question on its way. */
+    @Test fun jarvisChat() = shot("17-jarvis-conversa", LinkUi(
+        pairing = pairing, status = LinkStatus.Connected, desktop = "PC-DO-MATHEUS", initialTab = 4,
+        pcJarvis = listOf(
+            PcTurn(true, "escreve uma receita de bolo de cenoura no Bloco de Notas"),
+            PcTurn(false, "Pronto, a receita de bolo de cenoura com cobertura de chocolate está no Bloco de Notas."),
+            PcTurn(true, "que horas é a reunião?"),
+            PcTurn(false, "A Daily é às 9h30, daqui a 20 minutos."),
+        ),
+        jarvis = listOf(JarvisTurn("3", "toca minha playlist de foco", "", "thinking")),
+    ))
+
+    @Test fun ringing() = shot("18-achar-celular", LinkUi(
+        pairing = pairing, status = LinkStatus.Connected, desktop = "PC-DO-MATHEUS", initialTab = 1, ringing = true,
+    ))
+
     @Test fun control() = shot("16-controle", LinkUi(
         pairing = pairing, status = LinkStatus.Connected, desktop = "PC-DO-MATHEUS", initialTab = 5,
         pc = PcState("Blinding Lights", "The Weeknd", true, 62, false, 0),

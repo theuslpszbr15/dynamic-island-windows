@@ -19,6 +19,7 @@ object Notifications {
     const val AGENT_CHANNEL = "agents"
     const val FILE_CHANNEL = "files"
     const val PC_CHANNEL = "pc"
+    const val FIND_CHANNEL = "find"
     const val EXTRA_FILE_ID = "fileId"
     const val LINK_ID = 1
     const val EXTRA_FINGERPRINT = "fingerprint"
@@ -56,6 +57,13 @@ object Notifications {
             NotificationChannel(PC_CHANNEL, "Avisos do PC", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "As notificações que aparecem na ilha do PC (o filtro é o do PC)"
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(FIND_CHANNEL, "Achar o celular", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Quando o PC faz o celular tocar para você achá-lo (o som vem do alarme)"
+                setSound(null, null)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
     }

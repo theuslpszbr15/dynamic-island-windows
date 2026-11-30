@@ -322,9 +322,7 @@ public partial class IslandWindow
         ShowApproval();
     }
 
-    bool AlwaysAllowed(Approval approval) =>
-        approval.Command.Length > 0 && ApprovalRules.IslandCanAllow(approval.Command) &&
-        _settings.AlwaysAllow.Any(r => r.Agent == approval.Agent && r.Command == approval.Command);
+    bool AlwaysAllowed(Approval approval) => ApprovalRules.AlwaysAllows(_settings.AlwaysAllow, approval.Agent, approval.Command);
 
     void ClearApprovals(string sessionKey)
     {
@@ -356,7 +354,7 @@ public partial class IslandWindow
             : $"{approval.Detail}\nComando longo ou com várias linhas: confira e responda no terminal.";
         ApprovalAllow.IsEnabled = canAllow;
         ApprovalAllow.Opacity = canAllow ? 1 : 0.35;
-        ApprovalAlways.Visibility = Vis(canAllow && approval.Command.Length > 0);
+        ApprovalAlways.Visibility = Vis(ApprovalRules.CanAlwaysAllow(approval.Command));
         ApprovalAllowText.Text = canAllow ? "Permitir" : "Ver no terminal";
         UpdateApprovalElapsed();
         ApprovalPetBox.Visibility = Vis(PetOn);
@@ -450,7 +448,7 @@ public partial class IslandWindow
     void ApprovalAlways_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (_approvals.FirstOrDefault() is not { } approval || !ApprovalRules.IslandCanAllow(approval.Command) || approval.Command.Length == 0) return;
+        if (_approvals.FirstOrDefault() is not { } approval || !ApprovalRules.CanAlwaysAllow(approval.Command)) return;
         if (!_settings.AlwaysAllow.Any(r => r.Agent == approval.Agent && r.Command == approval.Command))
         {
             _settings.AlwaysAllow.Add(new AlwaysAllowRule(approval.Agent, approval.Command, DateTime.Now));
@@ -714,10 +712,12 @@ public partial class IslandWindow
 
     async void ExtrasTick()
     {
-        try { ShowBluetooth(await BluetoothBattery.ListAsync()); }
+        try { ShowBluetooth(_btDevices = await BluetoothBattery.ListAsync()); }
         catch { }
         CheckWaterReminder();
         CheckBreak();
+        CheckMorning();
+        RunSchedules();
         AgendaTick();
         OfferRecap();
         TrimWhenIdle();
@@ -737,30 +737,38 @@ public partial class IslandWindow
         Native.TrimWorkingSet();
     }
 
+    List<BluetoothDevice> _btDevices = [];
+
     void ShowBluetooth(List<BluetoothDevice> devices)
     {
         BluetoothList.Children.Clear();
-        foreach (var device in devices.Take(3))
+        if (PhoneBattery is { } phone) BluetoothList.Children.Add(BatteryChip("\uE8EA", phone.Level, phone.Charging, phone.Device));
+        foreach (var device in devices.Take(PhoneBattery == null ? 3 : 2))
         {
             var low = device.Battery <= 15;
-            var color = low ? Meter.Red : AgentSession.Done;
-            var chip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), ToolTip = device.Name };
-            chip.Children.Add(new TextBlock
-            {
-                Text = DeviceGlyph(device.Name),
-                FontFamily = (FontFamily)FindResource("Icons"),
-                FontSize = 13,
-                Foreground = new SolidColorBrush(color),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 4, 0),
-            });
-            chip.Children.Add(new TextBlock { Text = $"{device.Battery}%", FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            BluetoothList.Children.Add(chip);
+            BluetoothList.Children.Add(BatteryChip(DeviceGlyph(device.Name), device.Battery, false, device.Name));
 
             if (low && _btWarned.Add(device.Name))
                 ShowInfo(DeviceGlyph(device.Name), $"{device.Name} com pouca bateria", $"{device.Battery}%", glyphColor: Meter.Red, seconds: 4);
             else if (device.Battery > 25) _btWarned.Remove(device.Name);
         }
+    }
+
+    StackPanel BatteryChip(string glyph, int level, bool charging, string name)
+    {
+        var color = level <= 15 && !charging ? Meter.Red : AgentSession.Done;
+        var chip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), ToolTip = name };
+        chip.Children.Add(new TextBlock
+        {
+            Text = glyph,
+            FontFamily = (FontFamily)FindResource("Icons"),
+            FontSize = 13,
+            Foreground = new SolidColorBrush(color),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0),
+        });
+        chip.Children.Add(new TextBlock { Text = $"{level}%{(charging ? " ⚡" : "")}", FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        return chip;
     }
 
     static string DeviceGlyph(string name)
@@ -874,30 +882,23 @@ public partial class IslandWindow
 
     // ───────────────────────── breaks ─────────────────────────
 
-    /// <summary>Five minutes away from mouse and keyboard (or a locked screen) count as a break.</summary>
-    static readonly TimeSpan BreakCounts = TimeSpan.FromMinutes(5), BreakSnooze = TimeSpan.FromMinutes(20);
     DateTime? _activeSince;
     DateTime _breakAskedAt;
 
     void CheckBreak()
     {
         var now = DateTime.Now;
-        if (Native.IsInputDesktopLocked() || Native.IdleTime() >= BreakCounts)
-        {
-            _activeSince = null;
-            return;
-        }
-        _activeSince ??= now;
-        if (_settings.BreakAfterMinutes <= 0 || SnapshotMode || _fullscreen || FocusActive) return;
-        var active = now - _activeSince.Value;
-        if (active < TimeSpan.FromMinutes(_settings.BreakAfterMinutes) || now - _breakAskedAt < BreakSnooze) return;
+        _activeSince = BreakRules.ActiveSince(_activeSince, now, Native.IdleTime(), Native.IsInputDesktopLocked());
+        if (_activeSince is not { } since || SnapshotMode || _fullscreen || FocusActive) return;
+        var active = now - since;
+        if (!BreakRules.Due(active, _settings.BreakAfterMinutes, now, _breakAskedAt)) return;
         _breakAskedAt = now;
         ShowBreak(active);
     }
 
     void ShowBreak(TimeSpan active)
     {
-        var hours = active.TotalMinutes < 60 ? $"{(int)active.TotalMinutes} min" : $"{(int)active.TotalHours} h{active.Minutes:00}";
+        var hours = BreakRules.Label(active);
         Log.Warn("Pausa", "sugerida depois de " + hours);
         ShowActions("Hora de uma pausa", $"{hours} no PC sem parar. Bora alongar?",
         [

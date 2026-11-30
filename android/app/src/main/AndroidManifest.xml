@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- keeps the island alive without a PC link (IslandService) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- "Achar o celular": the phone vibrates while it rings -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- "Ligações no PC" (off until the person turns it on and grants them): who is calling shows on the PC's island -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />

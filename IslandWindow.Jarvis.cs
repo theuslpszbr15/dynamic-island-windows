@@ -270,10 +270,16 @@ public partial class IslandWindow : IJarvisHost
             JarvisHistory.AddRange(turns.Where(t => !string.IsNullOrWhiteSpace(t.Text)).TakeLast(JarvisHistoryMax).Select(t => (t.User, t.Text)));
         }
         catch (Exception ex) { Log.Error("Jarvis conversation", ex); }
+        finally
+        {
+            // the phone link may have started first, with the list still empty
+            if (_phone?.Running == true) _phone.PublishJarvisHistory(JarvisHistory);
+        }
     }
 
     void SaveJarvisConversation()
     {
+        if (_phone?.Running == true) _phone.PublishJarvisHistory(JarvisHistory);
         if (SnapshotMode) return;
         try
         {
@@ -557,7 +563,10 @@ public partial class IslandWindow : IJarvisHost
 
     /// <param name="fromChat">From the Chat in Configurações: answered there, not spoken nor shown on the island.</param>
     /// <param name="shown">What the conversation shows for the question (an attachment's text goes to Jarvis, not to the list).</param>
-    public async Task<string?> AskJarvisAsync(string message, bool fromPhone = false, bool fromChat = false, string? shown = null)
+    /// <param name="image">A picture to look at (JPEG) with <paramref name="imageQuestion"/>; when no model can see, the
+    /// message (with the text read from the picture) goes the usual way.</param>
+    public async Task<string?> AskJarvisAsync(string message, bool fromPhone = false, bool fromChat = false, string? shown = null,
+        byte[]? image = null, string? imageQuestion = null)
     {
         if (JarvisState == "Pensando…") return null;
         var history = JarvisHistory.TakeLast(10).ToList();
@@ -565,7 +574,9 @@ public partial class IslandWindow : IJarvisHost
         SetJarvisState("Pensando…");
         if (!fromChat)
             ShowInfo(fromPhone ? "\uE8EA" : "\uE99A", fromPhone ? "Pergunta do celular" : "Pensando…", Preview(message), glyphColor: JarvisColor, seconds: 150);
-        var reply = JarvisBrain.HasKey ? new Jarvis.Reply(await Brain.RespondAsync(message)) : await Jarvis.AskAsync(message, history);
+        var seen = image != null && JarvisBrain.HasKey ? await Brain.SeeAsync(imageQuestion ?? message, image, shown ?? message) : null;
+        var reply = seen != null ? new Jarvis.Reply(seen)
+            : JarvisBrain.HasKey ? new Jarvis.Reply(await Brain.RespondAsync(message)) : await Jarvis.AskAsync(message, history);
         JarvisHistory.Add((false, reply.Text));
         if (JarvisHistory.Count > JarvisHistoryMax) JarvisHistory.RemoveRange(0, JarvisHistory.Count - JarvisHistoryMax);
         SaveJarvisConversation();

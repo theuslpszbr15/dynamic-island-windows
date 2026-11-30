@@ -93,6 +93,41 @@ class LinkInteropTest {
         worker.join(3000)
     }
 
+    /** PC 1.9.33: the conversation with Jarvis arrives on connect, and the battery report is taken (the link answers after it). */
+    @Test fun getsTheConversationAndSendsTheBattery() {
+        val link = System.getenv("PHONE_LINK")
+        assumeTrue("PHONE_LINK not set", !link.isNullOrBlank())
+        val pairing = Pairing.parse(link!!)!!
+        val client = LinkClient(pairing, "teste JVM")
+        val welcomed = CountDownLatch(1)
+        val pongs = CountDownLatch(1)
+        val history = CountDownLatch(1)
+        var failure: Throwable? = null
+        val worker = thread {
+            try {
+                client.run(object : LinkClient.Listener {
+                    override fun onWelcome(desktop: String) { welcomed.countDown() }
+                    override fun onSessions(sessions: List<Session>) {}
+                    override fun onApproval(approval: Approval) {}
+                    override fun onResolved(fingerprint: String) {}
+                    override fun onPong() { pongs.countDown() }
+                })
+            } catch (t: Throwable) { failure = t }
+        }
+        assertTrue("no welcome (${failure})", welcomed.await(10, TimeUnit.SECONDS))
+        // the conversation comes right after the welcome (it may be empty, but it comes)
+        val until = System.currentTimeMillis() + 5_000
+        while (Link.state.value.pcJarvis == null && System.currentTimeMillis() < until) Thread.sleep(50)
+        if (Link.state.value.pcJarvis != null) history.countDown()
+        assertTrue("no jarvisHistory from the PC", history.await(1, TimeUnit.SECONDS))
+        println("conversa: ${Link.state.value.pcJarvis?.size} mensagens")
+        client.battery(57, charging = true)
+        client.ping()
+        assertTrue("the link stopped answering after the battery", pongs.await(5, TimeUnit.SECONDS))
+        client.close()
+        worker.join(3000)
+    }
+
     @Test fun refusesAnotherCertificate() {
         val link = System.getenv("PHONE_LINK")
         assumeTrue("PHONE_LINK not set", !link.isNullOrBlank())

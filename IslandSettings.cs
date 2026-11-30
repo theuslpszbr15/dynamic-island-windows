@@ -154,6 +154,14 @@ public sealed class IslandSettings
     public List<AlwaysAllowRule> AlwaysAllow { get; set; } = [];
     /// <summary>After this many minutes at the PC without a 5-minute break the island suggests one (0 = off).</summary>
     public int BreakAfterMinutes { get; set; } = 120;
+    /// <summary>"Bom dia": the first time at the PC each morning, the weather, the day's meetings and the open tasks.</summary>
+    public bool MorningBrief { get; set; } = true;
+    /// <summary>The day the morning summary was shown (yyyy-MM-dd).</summary>
+    public string MorningShown { get; set; } = "";
+    /// <summary>What Jarvis does at set times ("todo dia às 18h me lembra…").</summary>
+    public List<Services.JarvisSchedule> Schedules { get; set; } = [];
+    /// <summary>Named routines ("modo jogo" = fecha o Chrome, abre a Steam…).</summary>
+    public List<Services.JarvisRoutine> Routines { get; set; } = [];
     /// <summary>Antigravity's shell commands wait for Allow / Deny on the island (read by the hook process too).</summary>
     public bool AntigravityApprovals { get; set; }
     /// <summary>A new install offers the demo once.</summary>
@@ -178,6 +186,8 @@ public sealed class IslandSettings
     public bool PhoneTray { get; set; } = true;
     /// <summary>Files can be sent to the paired phone (dropped on the island's "celular" side, or from the tray).</summary>
     public bool PhoneFiles { get; set; } = true;
+    /// <summary>Every new print goes to the paired phone by itself (the phone still asks before receiving).</summary>
+    public bool PhoneAutoShots { get; set; }
     /// <summary>Text copied on one side lands on the other's clipboard.</summary>
     public bool PhoneClipboard { get; set; } = true;
     /// <summary>The phone's incoming calls show on the island.</summary>

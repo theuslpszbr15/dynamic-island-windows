@@ -635,7 +635,9 @@ public sealed partial class SettingsWindow : DarkWindow
             Choice("Lembrar de fazer pausa", "Depois desse tempo no PC sem um intervalo de 5 minutos, a ilha sugere uma pausa " +
                    "(não aparece em tela cheia nem no modo foco; \"Depois\" pergunta de novo em 20 minutos).",
                 [(0, "Desligado"), (60, "A cada 1 hora"), (90, "A cada 1 h 30"), (120, "A cada 2 horas"), (180, "A cada 3 horas")],
-                S.BreakAfterMinutes, m => { S.BreakAfterMinutes = m; S.Save(); })));
+                S.BreakAfterMinutes, m => { S.BreakAfterMinutes = m; S.Save(); }),
+            Toggle("Bom dia", "A primeira vez que você usa o PC de manhã, a ilha mostra o clima, os compromissos do dia e as tarefas abertas " +
+                   "(\"Ouvir\" lê em voz alta). Uma vez por dia.", S.MorningBrief, v => { S.MorningBrief = v; S.Save(); })));
 
         var noteBox = new TextBox
         {
@@ -796,6 +798,7 @@ public sealed partial class SettingsWindow : DarkWindow
             Row("Conversar agora", "A caixa embaixo da ilha, ou o Chat aqui nas Configurações (com a conversa inteira).", talk)));
 
         page.Children.Add(BrainCard());
+        page.Children.Add(RoutinesCard());
         page.Children.Add(PluginsCard());
         page.Children.Add(ComputerCard());
 
@@ -834,6 +837,53 @@ public sealed partial class SettingsWindow : DarkWindow
             Engine(Services.Jarvis.Engine.Ai, "Para conversar sobre qualquer assunto, sem internet."),
             Engine(Services.Jarvis.Engine.Voice, "Para o Jarvis falar as respostas."),
             Engine(Services.Jarvis.Engine.Microphone, "Para falar com o Jarvis segurando o atalho.")));
+    }
+
+    /// <summary>What Jarvis does at set times, and the routines the person named; both are made by asking Jarvis (or here).</summary>
+    Border RoutinesCard()
+    {
+        TextBox Box(double width, string tip) => new()
+        {
+            Width = width, FontSize = 12.5, Padding = new Thickness(8, 5, 8, 5), Background = Hover, Foreground = Brushes.White,
+            CaretBrush = Brushes.White, BorderThickness = new Thickness(1), BorderBrush = Line, ToolTip = tip,
+        };
+        var rows = new List<UIElement>
+        {
+            Note("Peça ao Jarvis: \"todo dia às 18h me lembra de tomar o remédio\", \"toda sexta às 9h abre o relatório\" ou " +
+                 "\"quando eu disser modo jogo, fecha o Chrome, abre a Steam e põe o volume em 40\". Fica tudo aqui."),
+        };
+        foreach (var s in S.Schedules.ToList())
+        {
+            var remove = new Button { Content = "Cancelar", Style = (Style)Resources["Action"] };
+            remove.Click += (_, _) => { S.Schedules.Remove(s); S.Save(); Render(); };
+            rows.Add(Row(s.Text, Services.Schedules.Describe(s), remove));
+        }
+        foreach (var r in S.Routines.ToList())
+        {
+            var remove = new Button { Content = "Apagar", Style = (Style)Resources["Action"] };
+            remove.Click += (_, _) => { S.Routines.Remove(r); S.Save(); Render(); };
+            rows.Add(Row($"\"{r.Name}\"", r.Steps, remove));
+        }
+        var name = Box(130, "O que você diz (ex.: modo jogo)");
+        var steps = Box(300, "O que o Jarvis faz, em ordem (ex.: fechar o Chrome; abrir a Steam; volume em 40)");
+        var add = new Button { Content = "Criar rotina", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0) };
+        add.Click += (_, _) =>
+        {
+            var n = name.Text.Trim();
+            var st = steps.Text.Trim();
+            if (n.Length == 0 || st.Length == 0) return;
+            S.Routines.RemoveAll(x => x.Name.Equals(n, StringComparison.OrdinalIgnoreCase));
+            S.Routines.Add(new Services.JarvisRoutine { Name = n, Steps = st });
+            S.Save();
+            Render();
+        };
+        var addRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        addRow.Children.Add(name);
+        addRow.Children.Add(new Border { Width = 8 });
+        addRow.Children.Add(steps);
+        addRow.Children.Add(add);
+        rows.Add(addRow);
+        return Card("Agendamentos e rotinas", [.. rows]);
     }
 
     /// <summary>MCP plugins: each one's tools become Jarvis's tools. Playwright's browser comes in the list, off.</summary>
@@ -1365,9 +1415,15 @@ public sealed partial class SettingsWindow : DarkWindow
         }
         var state = Note(online.Count > 0 ? $"✓ {online.Count} conectado agora" : "Nenhum conectado agora.");
         if (online.Count > 0) state.Foreground = green;
+        if (_app.Island.PhoneBattery is { } battery)
+            state.Text += $" · bateria {battery.Level}%{(battery.Charging ? " (carregando)" : "")}";
+        var ring = new Button { Content = "Tocar o celular", Style = (Style)Resources["Action"], IsEnabled = online.Count > 0 };
+        ring.Click += (_, _) => _app.Island.RingPhone();
         return Card("Celulares",
         [
             state, .. rows,
+            Row("Achar o celular", "Ele toca alto por até 30 segundos, mesmo no silencioso. Para parar, toque em Parar no celular. " +
+                "Também dá para pedir ao Jarvis: \"cadê meu celular?\".", ring),
             Note("Todos usam o mesmo pareamento: para tirar o acesso de um celular, use \"Parear de novo\" (os outros escaneiam o código de novo)."),
         ]);
     }
@@ -1477,6 +1533,8 @@ public sealed partial class SettingsWindow : DarkWindow
                    "ou a aba Enviar e receber, aqui ao lado. Do celular, use Compartilhar → Mandar pro PC: a ilha pergunta antes, " +
                    "e tudo vai para Downloads\\Dynamic Island. Até 30 MB por arquivo (vídeo 60 MB), criptografado de ponta a ponta.",
                 S.PhoneFiles, _ => _app.TogglePhoneFiles()),
+            Toggle("Prints vão sozinhos pro celular", "Cada print novo (Win+Shift+S, PrintScreen, Ferramenta de Captura) é oferecido ao celular na hora; " +
+                   "ele pergunta antes de receber.", S.PhoneAutoShots, v => { S.PhoneAutoShots = v; S.Save(); }),
             Choice("Vídeos pesados", "1080p a 60 fps, 4K ou HEVC travam em muitos celulares. Convertido, vai em H.264 a 30 fps, que todo celular toca.",
                 [(VideoFitMode.Ask, "Perguntar na ilha"), (VideoFitMode.Always, "Converter sempre"), (VideoFitMode.Never, "Mandar como está")],
                 S.FitVideos, m => { S.FitVideos = m; S.Save(); }),

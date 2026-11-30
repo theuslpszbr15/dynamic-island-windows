@@ -70,6 +70,8 @@ public partial class IslandWindow
             _phone.Clip += OnPhoneClip;
             _phone.Type += OnPhoneType;
             _phone.AskJarvis += OnPhoneJarvis;
+            _phone.Battery += OnPhoneBattery;
+            _phone.PhonesChanged += ForgetPhoneBattery;
             _phone.Remote += OnPhoneRemote;
             _phone.Input += OnPhoneInput;
             _phone.Call += OnPhoneCall;
@@ -91,6 +93,7 @@ public partial class IslandWindow
         if (_settings.IslandOffAt > 0) _phone.PublishFilter(_settings.IslandOffKinds, _settings.IslandOffAt);
         PublishPhoneSessions();
         PublishPhoneTray();
+        _phone.PublishJarvisHistory(JarvisHistory);
         ApplyPhoneUsb();
 #if DEBUG
         // End-to-end tests of the phone app read the pairing link from a file instead of scanning the QR code.
@@ -102,6 +105,54 @@ public partial class IslandWindow
 
     // Coming in over the internet is new, so it's worth a glance: if it wasn't you, "Parear de novo" cuts it off.
     readonly HashSet<string> _oldAppWarned = [];
+
+    /// <summary>The connected phone's battery (apps from 1.5.12 send it), or null.</summary>
+    public (string Device, int Level, bool Charging)? PhoneBattery { get; private set; }
+
+    void OnPhoneBattery(string device, int level, bool charging)
+    {
+        var before = PhoneBattery;
+        PhoneBattery = (device, level, charging);
+        // going down past 20% and 10% on battery: once each, like Bluetooth devices
+        if (!charging && before is { } b && (b.Charging || b.Level > level))
+            foreach (var mark in new[] { 20, 10 })
+                if (level <= mark && (b.Charging || b.Level > mark))
+                {
+                    ShowInfo("\uE8EA", $"{(device.Length > 0 ? device : "Celular")} com {level}% de bateria", "Celular", glyphColor: Meter.Red, seconds: 5);
+                    break;
+                }
+        ShowBluetooth(_btDevices);
+    }
+
+    void ForgetPhoneBattery()
+    {
+        if (_phone?.ConnectedPhones > 0 || PhoneBattery == null) return;
+        PhoneBattery = null;
+        ShowBluetooth(_btDevices);
+    }
+
+    string IJarvisHost.Phone(string action)
+    {
+        if (action == "bateria")
+            return PhoneBattery is { } b
+                ? $"{(b.Device.Length > 0 ? b.Device : "Celular")}: {b.Level}% de bateria{(b.Charging ? ", carregando" : "")}."
+                : "O celular não mandou a bateria: não está conectado, ou o app dele é antigo (1.5.12 ou mais novo manda).";
+        return RingPhone() ? "O celular está tocando alto (mesmo no silencioso); para parar, é no próprio celular."
+            : "Nenhum celular conectado agora: abra o app no celular ou confira a ligação em Configurações › Celular.";
+    }
+
+    /// <summary>"Achar o celular": the connected phone rings loudly, even on silent. False when no phone is connected.</summary>
+    public bool RingPhone()
+    {
+        if (_phone is not { Running: true } link || link.ConnectedPhones == 0)
+        {
+            ShowInfo("\uE8EA", "Nenhum celular conectado", "", glyphColor: Meter.Red, seconds: 3);
+            return false;
+        }
+        link.PublishRing();
+        ShowInfo("\uEA8F", "Tocando o celular", "pare por lá", glyphColor: JarvisColor, seconds: 4);
+        return true;
+    }
 
     // Once per phone while the island runs. With file sending on, the update goes straight to the phone (it shows there
     // as a file to accept, then Android installs it); otherwise the QR code to download it.

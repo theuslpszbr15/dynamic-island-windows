@@ -102,6 +102,8 @@ class LinkClient(
         fun onPcNotify(app: String, title: String, body: String) {}
         /** How a question for Jarvis is going: "thinking", "done" (the answer) or "error" (why). PC 1.9.18 and later. */
         fun onJarvis(id: String, state: String, text: String) {}
+        /** "Achar o celular" on the PC: ring loudly. PC 1.9.33 and later. */
+        fun onRing() {}
     }
 
     private val writeLock = Any()
@@ -192,6 +194,11 @@ class LinkClient(
                 ))
                 "padState" -> o.optString("problem").take(120).let { problem ->
                     Link.update { it.copy(padProblem = problem.ifEmpty { null }) }
+                }
+                "ring" -> listener.onRing()
+                "jarvisHistory" -> o.optJSONArray("turns")?.let { list ->
+                    val turns = parseHistory(list)
+                    Link.update { it.copy(pcJarvis = turns) }
                 }
             }
         }
@@ -377,6 +384,10 @@ class LinkClient(
 
     fun jarvis(id: String, text: String) = send(JSONObject().put("type", "jarvis").put("id", id).put("text", text.take(2000)))
 
+    /** The phone's battery, for the PC's island (level 0-100). */
+    fun battery(level: Int, charging: Boolean) =
+        send(JSONObject().put("type", "battery").put("level", level.coerceIn(0, 100)).put("charging", charging))
+
     /** Remote control: play, next, prev, volup, voldown, mute, lock, shutdown (in [minutes]), cancelShutdown. */
     fun remote(action: String, minutes: Int = 0) =
         send(JSONObject().put("type", "remote").put("action", action).apply { if (minutes > 0) put("minutes", minutes) })
@@ -467,6 +478,15 @@ class LinkClient(
         const val MAX_LINE = 64 * 1024
 
         fun pingEvery(route: Route) = if (route == Route.Relay) RELAY_PING_EVERY_MS else PING_EVERY_MS
+
+        /** The PC's conversation: at most [MAX_HISTORY] messages, each cut to [MAX_JARVIS]. */
+        fun parseHistory(list: org.json.JSONArray): List<PcTurn> =
+            (0 until minOf(list.length(), MAX_HISTORY)).mapNotNull { i ->
+                val t = list.optJSONObject(i) ?: return@mapNotNull null
+                t.optString("t").take(MAX_JARVIS).takeIf { it.isNotBlank() }?.let { PcTurn(t.optBoolean("u"), it) }
+            }
+
+        const val MAX_HISTORY = 120
         const val MAX_COMMAND = 500
         /** More names than there are kinds is not our list. */
         const val MAX_FILTER = 32

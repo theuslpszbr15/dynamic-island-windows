@@ -44,7 +44,7 @@ public static class RemoteInput
     /// <summary>Two-key shortcuts the remote offers: switch window, start the slideshow from here.</summary>
     public static readonly IReadOnlyDictionary<string, (byte Modifier, byte Vk)> Shortcuts = new Dictionary<string, (byte, byte)>
     {
-        ["alt+tab"] = (0x12, 0x09), ["shift+f5"] = (0x10, 0x74),
+        ["alt+tab"] = (0x12, 0x09), ["shift+f5"] = (0x10, 0x74), ["ctrl+c"] = (0x11, 0x43), ["ctrl+v"] = (0x11, 0x56),
     };
 
     public static bool KnownKey(string name) => Keys.ContainsKey(name) || Shortcuts.ContainsKey(name);

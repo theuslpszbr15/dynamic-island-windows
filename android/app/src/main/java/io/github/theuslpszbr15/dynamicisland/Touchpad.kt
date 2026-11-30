@@ -340,6 +340,11 @@ private fun MouseMode(modifier: Modifier) {
                 contentAlignment = Alignment.Center,
             ) { Text("Teclado", color = if (keyboard) Ui.OnAction else Ui.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
         }
+        // copy and paste on the PC, where the focus is (Ctrl+C / Ctrl+V)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KeyButton("Copiar · Ctrl+C", Modifier.weight(1f)) { Touchpad.key("ctrl+c") }
+            KeyButton("Colar · Ctrl+V", Modifier.weight(1f)) { Touchpad.key("ctrl+v") }
+        }
         if (keyboard) KeyboardBar()
     }
 }

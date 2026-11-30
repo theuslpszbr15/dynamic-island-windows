@@ -39,6 +39,12 @@ public interface IJarvisHost
     Task<string?> TakeScreenshotAsync();
     /// <summary>Closes the windows of an app (like clicking X, never forced); what happened.</summary>
     string CloseApp(string name);
+    /// <summary>The paired phone: "tocar" makes it ring loudly (to find it), "bateria" tells its battery; what happened.</summary>
+    string Phone(string action);
+    /// <summary>The island's settings (schedules and routines live there); changed on the UI thread, then saved.</summary>
+    IslandSettings Settings { get; }
+    /// <summary>A yes/no question to the person (on the UI thread); true only when they say yes.</summary>
+    bool Confirm(string title, string message);
 }
 
 /// <summary>
@@ -250,6 +256,9 @@ public sealed class JarvisBrain
                      "abra com browser_navigate, leia com browser_snapshot e use as refs dele em browser_click e browser_type. " +
                      "usar_computador mexe no mouse e no teclado do PC de verdade: use só quando o usuário pedir para fazer algo na tela dele " +
                      "e nenhuma outra ferramenta resolver, e nunca para digitar senhas. " +
+                     "Para algo num horário que se repete ou num dia futuro ('todo dia às 18h me lembra', 'toda sexta às 9h abre o relatório') use agendar; " +
+                     "lembrete é só para daqui a N minutos. Quando o usuário disser o nome de uma rotina dele (lista abaixo), faça os passos dela " +
+                     "com as ferramentas, na ordem; para criar uma ('quando eu disser modo jogo, fecha o Chrome e abre a Steam') use criar_rotina. " +
                      $"Data e hora atuais (use esta, nunca invente): {Now()}.";
         if (_facts.Count > 0)
             prompt += "\n\nMEMÓRIA PERMANENTE (preferências e fatos que o usuário pediu; siga SEMPRE, inclusive como chamar o usuário):\n" +
@@ -261,6 +270,11 @@ public sealed class JarvisBrain
         if (_undo.Count > 0)
             prompt += "\n\nO QUE VOCÊ FEZ HÁ POUCO E DÁ PARA DESFAZER (mais novo primeiro):\n" +
                       string.Join("\n", _undo.AsEnumerable().Reverse().Select(u => "- " + u.What));
+        var settings = _host.Settings;
+        if (settings.Routines.Count > 0)
+            prompt += "\n\nROTINAS DO USUÁRIO (nome: passos):\n" + string.Join("\n", settings.Routines.Select(r => $"- {r.Name}: {r.Steps}"));
+        if (settings.Schedules.Count > 0)
+            prompt += "\n\nAGENDADO:\n" + string.Join("\n", settings.Schedules.Select(s => "- " + Schedules.Describe(s)));
         return prompt;
     }
 
@@ -438,7 +452,35 @@ public sealed class JarvisBrain
 
     /// <summary>A model that sees: <paramref name="jpeg"/> plus the text, answered as JSON (computer use). Null without a
     /// key, at the limit or offline.</summary>
-    public static async Task<JsonObject?> VisionJsonAsync(string system, string text, byte[] jpeg, CancellationToken cancel = default, int tries = 0)
+    public static async Task<JsonObject?> VisionJsonAsync(string system, string text, byte[] jpeg, CancellationToken cancel = default)
+    {
+        var content = await VisionTextAsync(system, text, jpeg, 700, 0.1, cancel);
+        if (content == null) return null;
+        int start = content.IndexOf('{'), end = content.LastIndexOf('}');
+        try { return start >= 0 && end > start ? JsonNode.Parse(content[start..(end + 1)]) as JsonObject : null; }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>A question about a picture (a print, a photo) answered in Jarvis's voice; the exchange joins the
+    /// conversation so the next question can refer to it. Null when no model could look (no key, limit, offline).</summary>
+    public async Task<string?> SeeAsync(string question, byte[] jpeg, string shownQuestion)
+    {
+        var name = _name().Trim();
+        var system = "Você é o Jarvis, assistente pessoal" + (name.Length > 0 ? " de " + name : "") + ". Responda em português do Brasil, " +
+                     "curto e direto, sem markdown. Descreva e explique o que a imagem mostra conforme a pergunta (um erro: o que significa e " +
+                     "como resolver; um texto: o que diz; uma foto: o que tem nela). Se não der para ver algo, diga.";
+        var answer = await VisionTextAsync(system, question, jpeg, 900, 0.4);
+        if (string.IsNullOrWhiteSpace(answer)) return null;
+        answer = Clean(answer);
+        _history = LastTurns([.. _history,
+            new JsonObject { ["role"] = "user", ["content"] = shownQuestion + " (com uma imagem anexada)" },
+            new JsonObject { ["role"] = "assistant", ["content"] = answer }], TurnsKept);
+        SaveMemory();
+        return answer;
+    }
+
+    static async Task<string?> VisionTextAsync(string system, string text, byte[] jpeg, int maxTokens, double temperature,
+        CancellationToken cancel = default, int tries = 0)
     {
         if (LoadKey() is not { } key) return null;
         VisionLimitWait = null;
@@ -447,7 +489,7 @@ public sealed class JarvisBrain
             {
                 var body = new JsonObject
                 {
-                    ["model"] = model, ["temperature"] = 0.1, ["max_tokens"] = 700,
+                    ["model"] = model, ["temperature"] = temperature, ["max_tokens"] = maxTokens,
                     ["messages"] = new JsonArray
                     {
                         new JsonObject { ["role"] = "system", ["content"] = system },
@@ -471,7 +513,7 @@ public sealed class JarvisBrain
                     && (response.Headers.RetryAfter?.Delta?.TotalSeconds ?? 8) is var wait and <= 30)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(Math.Max(2, wait)), cancel);
-                    return await VisionJsonAsync(system, text, jpeg, cancel, tries + 1);
+                    return await VisionTextAsync(system, text, jpeg, maxTokens, temperature, cancel, tries + 1);
                 }
                 if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     VisionLimitWait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1);
@@ -484,8 +526,7 @@ public sealed class JarvisBrain
                 if (content == null) return null;
                 // a thinking model may reason first
                 if (content.LastIndexOf("</think>", StringComparison.Ordinal) is var think and >= 0) content = content[(think + 8)..];
-                int start = content.IndexOf('{'), end = content.LastIndexOf('}');
-                return start >= 0 && end > start ? JsonNode.Parse(content[start..(end + 1)]) as JsonObject : null;
+                return content.Trim();
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
             {
@@ -645,6 +686,20 @@ public sealed class JarvisBrain
         Tool("lembrete", "Agenda um lembrete que aparece na ilha depois de N minutos.",
             new() { ["minutos"] = new JsonObject { ["type"] = "number" }, ["texto"] = Str() }, "minutos", "texto"),
         Tool("timer", "Liga o timer da ilha por N minutos.", new() { ["minutos"] = new JsonObject { ["type"] = "number" } }, "minutos"),
+        Tool("celular", "O celular pareado com a ilha: 'tocar' faz ele tocar alto (mesmo no silencioso) para achar; 'bateria' diz a bateria dele.",
+            new() { ["acao"] = Enum("tocar", "bateria") }, "acao"),
+        Tool("agendar", "Agenda algo para um horário: 'lembrar' mostra e fala o texto; 'pedir' faz o texto como um pedido ao Jarvis (ex.: 'abre o Spotify').",
+            new()
+            {
+                ["hora"] = Str("HH:mm, ex.: 18:00"),
+                ["dias"] = Str("todos, uteis, fds, dias como 'seg,qua,sex', hoje, amanha ou uma data dd/MM"),
+                ["acao"] = Enum("lembrar", "pedir"),
+                ["texto"] = Str(),
+            }, "hora", "dias", "acao", "texto"),
+        Tool("cancelar_agendamento", "Cancela os agendamentos que contêm o trecho informado.", new() { ["trecho"] = Str() }, "trecho"),
+        Tool("criar_rotina", "Cria (ou troca) uma rotina com nome: quando o usuário disser o nome, você faz os passos.",
+            new() { ["nome"] = Str("Ex.: modo jogo"), ["passos"] = Str("Ex.: fechar o Chrome; abrir a Steam; volume em 40") }, "nome", "passos"),
+        Tool("apagar_rotina", "Apaga uma rotina pelo nome.", new() { ["nome"] = Str() }, "nome"),
         Tool("adicionar_tarefa", "Adiciona uma tarefa na lista de tarefas da ilha.", new() { ["texto"] = Str() }, "texto"),
         Tool("lembrar", "Grava na memória permanente uma preferência, regra ou fato sobre o usuário (ex: como ele quer ser chamado). " +
                         "Use sempre que ele pedir para lembrar algo para sempre.", new() { ["fato"] = Str() }, "fato"),
@@ -661,7 +716,7 @@ public sealed class JarvisBrain
         ["roblox"] = "https://www.roblox.com", ["tiktok"] = "https://www.tiktok.com", ["discord"] = "https://discord.com/app",
     };
 
-    async Task<string> RunToolAsync(string name, string? arguments)
+    internal async Task<string> RunToolAsync(string name, string? arguments)
     {
         try
         {
@@ -681,6 +736,11 @@ public sealed class JarvisBrain
                 "atalho" => await _host.ShortcutAsync(S("acao")),
                 "trazer_janela" => await _host.FocusWindowAsync(S("nome")),
                 "fechar_app" => OnHost(() => _host.CloseApp(S("nome"))),
+                "celular" => OnHost(() => _host.Phone(S("acao"))),
+                "agendar" => OnHost(() => Schedule(S("hora"), S("dias"), S("acao"), S("texto"))),
+                "cancelar_agendamento" => OnHost(() => CancelSchedule(S("trecho"))),
+                "criar_rotina" => OnHost(() => SaveRoutine(S("nome"), S("passos"))),
+                "apagar_rotina" => OnHost(() => DeleteRoutine(S("nome"))),
                 "criar_pasta" => CreateFolder(S("nome")),
                 "listar_pasta" => ListFolder(S("caminho")),
                 "ler_arquivo" => ReadFile(S("caminho")),
@@ -875,14 +935,43 @@ public sealed class JarvisBrain
         return said;
     }
 
-    /// <summary>A path the model gave, only if it stays inside the user's folder.</summary>
+    /// <summary>A path the model gave, only if it stays inside the user's folder, also after junctions and links.</summary>
     static string InsideHome(string path)
     {
         var full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(Home, path));
         var home = Path.GetFullPath(Home).TrimEnd('\\') + "\\";
         if (!(full + "\\").StartsWith(home, StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("Acesso permitido somente dentro da sua pasta de usuário.");
+        // a junction or symlink inside the profile could point anywhere: what counts is where it really leads
+        if (File.Exists(full) || Directory.Exists(full))
+        {
+            var real = FinalPath(full);
+            var realHome = (FinalPath(Home) ?? Home).TrimEnd('\\') + "\\";
+            if (real == null || !(real.TrimEnd('\\') + "\\").StartsWith(realHome, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Esse caminho leva para fora da sua pasta de usuário.");
+        }
         return full;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition,
+        uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle file, StringBuilder path, uint size, uint flags);
+
+    /// <summary>Where a file or folder really is, after every junction and link; null when it can't be opened.</summary>
+    static string? FinalPath(string path)
+    {
+        // no access rights needed to ask; backup semantics opens folders too
+        using var handle = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        if (handle.IsInvalid) return null;
+        var buffer = new StringBuilder(1024);
+        var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+        if (length == 0 || length >= buffer.Capacity) return null;
+        var final = buffer.ToString();
+        return final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final[8..]
+            : final.StartsWith(@"\\?\", StringComparison.Ordinal) ? final[4..] : final;
     }
 
     static string ListFolder(string path)
@@ -900,8 +989,11 @@ public sealed class JarvisBrain
     {
         var file = InsideHome(path);
         if (!TextFiles.Contains(Path.GetExtension(file).ToLowerInvariant())) return "Tipo de arquivo não suportado para leitura.";
-        var text = File.ReadAllText(file);
-        return text.Length > 6000 ? text[..6000] : text;
+        // only the start is read: a huge file never comes whole into memory
+        using var reader = new StreamReader(file, detectEncodingFromByteOrderMarks: true);
+        var buffer = new char[6000];
+        var read = reader.ReadBlock(buffer, 0, buffer.Length);
+        return new string(buffer, 0, read);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -993,6 +1085,67 @@ public sealed class JarvisBrain
         minutes = Math.Clamp(minutes, 0.1, 24 * 60);
         OnHost(() => _host.Remind(minutes, text), "");
         return $"Lembrete agendado para daqui a {minutes.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))} minuto(s).";
+    }
+
+    string Schedule(string hour, string days, string kind, string text)
+    {
+        var settings = _host.Settings;
+        text = Regex.Replace(text, @"\s+", " ").Trim();
+        if (text.Length == 0) return "Faltou dizer o que fazer.";
+        if (!Schedules.TryTime(hour, out var time)) return $"Não entendi o horário \"{hour}\" (use HH:mm).";
+        if (Schedules.NormalizeDays(days, DateTime.Today) is not { } when) return $"Não entendi os dias \"{days}\".";
+        if (settings.Schedules.Count >= Schedules.MaxSchedules) return "Já tem agendamentos demais; cancele algum antes.";
+        var schedule = new JarvisSchedule
+        {
+            Time = time.ToString(@"hh\:mm"), Days = when, Kind = kind == "pedir" ? "pedir" : "lembrar", Text = text.Length > 300 ? text[..300] : text,
+        };
+        // set for today but the time already passed: it would never run
+        if (when == DateTime.Today.ToString("yyyy-MM-dd") && DateTime.Now.TimeOfDay > time) return "Esse horário de hoje já passou.";
+        // something that will act on its own later is never saved without the person seeing it (a page or file Jarvis read could ask for it)
+        if (schedule.Kind == "pedir" && !_host.Confirm("O Jarvis quer agendar uma ação",
+                $"{Schedules.Describe(schedule)}\n\nNesse horário ele vai fazer isso sozinho. Permitir?"))
+            return "O usuário NÃO permitiu o agendamento. Nada foi agendado.";
+        settings.Schedules.Add(schedule);
+        settings.Save();
+        Did($"agendou {Schedules.Describe(schedule)}", () =>
+        {
+            settings.Schedules.RemoveAll(s => s.Id == schedule.Id);
+            settings.Save();
+            return "Cancelei o agendamento.";
+        });
+        return "Agendado: " + Schedules.Describe(schedule) + ".";
+    }
+
+    string CancelSchedule(string part)
+    {
+        var settings = _host.Settings;
+        part = part.Trim();
+        var gone = settings.Schedules.RemoveAll(s => part.Length > 0 && Schedules.Describe(s).Contains(part, StringComparison.OrdinalIgnoreCase));
+        settings.Save();
+        return gone == 0 ? "Nenhum agendamento com isso." : $"Cancelei {gone} agendamento(s).";
+    }
+
+    string SaveRoutine(string name, string steps)
+    {
+        var settings = _host.Settings;
+        name = Regex.Replace(name, @"\s+", " ").Trim();
+        steps = Regex.Replace(steps, @"\s+", " ").Trim();
+        if (name.Length == 0 || steps.Length == 0) return "Faltou o nome ou os passos.";
+        if (!_host.Confirm("O Jarvis quer criar uma rotina", $"Quando você disser \"{name}\", ele vai: {steps}\n\nPermitir?"))
+            return "O usuário NÃO permitiu a rotina. Nada foi guardado.";
+        settings.Routines.RemoveAll(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (settings.Routines.Count >= Schedules.MaxRoutines) return "Já tem rotinas demais; apague alguma antes.";
+        settings.Routines.Add(new JarvisRoutine { Name = name.Length > 40 ? name[..40] : name, Steps = steps.Length > 400 ? steps[..400] : steps });
+        settings.Save();
+        return $"Rotina \"{name}\" guardada: é só dizer \"{name}\".";
+    }
+
+    string DeleteRoutine(string name)
+    {
+        var settings = _host.Settings;
+        var gone = settings.Routines.RemoveAll(r => r.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+        settings.Save();
+        return gone == 0 ? $"Não tem rotina \"{name}\"." : $"Apaguei a rotina \"{name}\".";
     }
 
     string Remember(string fact)

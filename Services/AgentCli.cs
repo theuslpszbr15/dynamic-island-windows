@@ -145,11 +145,18 @@ public static class AgentCli
     {
         var read = Task.Run(() =>
         {
+            // a hook payload is a few KB; a huge one is dropped instead of read whole into memory
             using var reader = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
-            return reader.ReadToEnd();
+            var buffer = new char[MaxPayloadChars + 1];
+            var total = 0;
+            int n;
+            while (total < buffer.Length && (n = reader.Read(buffer, total, buffer.Length - total)) > 0) total += n;
+            return total > MaxPayloadChars ? null : new string(buffer, 0, total);
         });
         return read.Wait(TimeSpan.FromSeconds(2)) && !string.IsNullOrWhiteSpace(read.Result) ? read.Result : null;
     }
+
+    const int MaxPayloadChars = 4 * 1024 * 1024;
 
     static AgentMessage? FromArgs(string[] args)
     {
@@ -342,10 +349,13 @@ public static class AgentCli
         if (command.ValueKind == JsonValueKind.String) return command.GetString();
         if (command.ValueKind != JsonValueKind.Array) return null;
         var parts = command.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.String).Select(p => p.GetString()!).ToList();
-        // ["bash", "-lc", "npm test"]: the script is what matters
-        if (parts.Count == 3 && parts[1] is "-lc" or "-c" or "/c" or "-Command") return parts[2];
+        // ["bash", "-lc", "npm test"]: the script is what matters, but only when the program is a shell ("python -c…" stays whole)
+        if (parts.Count == 3 && parts[1] is "-lc" or "-c" or "/c" or "-Command" && Shells.Contains(Path.GetFileNameWithoutExtension(parts[0]).ToLowerInvariant()))
+            return parts[2];
         return string.Join(' ', parts);
     }
+
+    static readonly HashSet<string> Shells = ["bash", "sh", "zsh", "dash", "cmd", "powershell", "pwsh"];
 
     static string? Clip(string? text)
     {

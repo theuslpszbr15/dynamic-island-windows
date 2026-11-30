@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const names = ["smart_toy", "auto_awesome", "sports_esports", "folder", "computer", "mouse", "movie", "slideshow", "mic", "power_settings_new",
+const names = ["smart_toy", "auto_awesome", "sports_esports", "folder", "computer", "mouse", "movie", "slideshow", "mic", "power_settings_new", "search", "content_copy", "refresh", "phonelink_ring",
   "music_note", "send", "history"];
 const base = "https://raw.githubusercontent.com/google/material-design-icons/master/symbols/web";
 const out = join(dirname(dirname(fileURLToPath(import.meta.url))), "app", "src", "main", "res", "drawable");

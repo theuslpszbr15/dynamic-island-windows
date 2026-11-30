@@ -170,6 +170,56 @@ public static class ApprovalRules
 
     public static bool IslandCanAllow(string command) =>
         command.Length <= IslandCommandLimit && command.IndexOfAny(['\r', '\n']) < 0;
+
+    /// <summary>"Sempre" on the island: the same agent and exactly the same shell command ("$ …"), one the island could show
+    /// whole. Never for an edit or another tool: what they show is a summary (the file), not what would change.</summary>
+    public static bool CanAlwaysAllow(string command) => command.StartsWith("$ ", StringComparison.Ordinal) && IslandCanAllow(command);
+
+    public static bool AlwaysAllows(IEnumerable<AlwaysAllowRule> rules, string agent, string command) =>
+        CanAlwaysAllow(command) && rules.Any(r => r.Agent == agent && r.Command == command);
+}
+
+/// <summary>When the island suggests a break, and how it says how long.</summary>
+public static class BreakRules
+{
+    /// <summary>Five minutes away from mouse and keyboard (or a locked screen) count as a break.</summary>
+    public static readonly TimeSpan Counts = TimeSpan.FromMinutes(5);
+    /// <summary>"Depois": asked again this much later.</summary>
+    public static readonly TimeSpan Snooze = TimeSpan.FromMinutes(20);
+
+    /// <summary>When the person's current stretch at the PC started: reset by a break (idle or locked), kept otherwise.</summary>
+    public static DateTime? ActiveSince(DateTime? since, DateTime now, TimeSpan idle, bool locked) =>
+        locked || idle >= Counts ? null : since ?? now;
+
+    public static bool Due(TimeSpan active, int afterMinutes, DateTime now, DateTime askedAt) =>
+        afterMinutes > 0 && active >= TimeSpan.FromMinutes(afterMinutes) && now - askedAt >= Snooze;
+
+    public static string Label(TimeSpan active) =>
+        active.TotalMinutes < 60 ? $"{(int)active.TotalMinutes} min" : $"{(int)active.TotalHours} h{active.Minutes:00}";
+}
+
+/// <summary>Searching the Jarvis conversation: case and accents don't matter ("RECEITA" finds "receita", "musica" finds "música").</summary>
+public static class ChatSearch
+{
+    static readonly System.Globalization.CompareInfo Compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+    const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+
+    public static bool Matches(string text, string query) => Compare.IndexOf(text, query.Trim(), Loose) >= 0;
+
+    /// <summary>The messages to show for <paramref name="query"/>: each match brings its pair along (the question with its answer).</summary>
+    public static SortedSet<int> Find(IReadOnlyList<(bool User, string Text)> turns, string query)
+    {
+        var keep = new SortedSet<int>();
+        if (query.Trim().Length == 0) return keep;
+        for (var i = 0; i < turns.Count; i++)
+            if (Matches(turns[i].Text, query))
+            {
+                keep.Add(i);
+                var pair = turns[i].User ? i + 1 : i - 1;
+                if (pair >= 0 && pair < turns.Count) keep.Add(pair);
+            }
+        return keep;
+    }
 }
 
 /// <summary>The shared approval clocks, in one place: the hook waits for Allow/Deny, the island keeps the card a
