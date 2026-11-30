@@ -26,6 +26,7 @@ public static class Hotkeys
         new(9, "translate", "Ctrl+Alt+L", "traduzir o texto selecionado"),
         new(10, "ocr", "Ctrl+Alt+O", "copiar o texto de um pedaço da tela"),
         new(11, "bars", "Ctrl+Alt+B", "mostrar / esconder as barras de volume e brilho"),
+        new(12, "read", "Ctrl+Alt+R", "ler em voz alta o texto selecionado (de novo para parar)"),
     ];
 
     public static Shortcut? ById(int id) => All.FirstOrDefault(a => a.Id == id);

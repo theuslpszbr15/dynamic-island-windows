@@ -45,6 +45,12 @@ public interface IJarvisHost
     IslandSettings Settings { get; }
     /// <summary>A yes/no question to the person (on the UI thread); true only when they say yes.</summary>
     bool Confirm(string title, string message);
+    /// <summary>Tells the person (island, voice, phone) when a program closes, the downloads finish or a file stops growing;
+    /// "parar" stops every watch. What will happen.</summary>
+    string Watch(string kind, string target, string? label);
+    /// <summary>Reads a text out loud (null: the text selected in the window the person was using); what happened.</summary>
+    Task<string> ReadAloudAsync(string? text);
+    string StopReadingAloud();
 }
 
 /// <summary>
@@ -56,8 +62,6 @@ public sealed class JarvisBrain
 {
     const string ApiUrl = "https://api.groq.com/openai/v1/chat/completions";
     const string WhisperUrl = "https://api.groq.com/openai/v1/audio/transcriptions";
-    // each model has its own free limit; on 429 the next one answers
-    static readonly string[] Models = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
     const int MaxSteps = 14, TurnsSent = 6, TurnsKept = 12, MaxFacts = 60, ToolResultChars = 5000, MaxUndo = 20;
 
     static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -66,12 +70,15 @@ public sealed class JarvisBrain
     static string MemoryFile => Path.Combine(MemoryOverride ?? IslandSettings.Folder, "jarvis-memoria.json");
     static string NotesFile => Path.Combine(MemoryOverride ?? IslandSettings.Folder, "jarvis-notas.txt");
     static string KeyFile => Path.Combine(IslandSettings.Folder, "groq.bin");
-    static readonly byte[] Purpose = "DynamicIsland.Groq"u8.ToArray();
 
-    static readonly HttpClient Http = new(new HttpClientHandler { DefaultProxyCredentials = CredentialCache.DefaultNetworkCredentials })
+    // tests swap it for a fake that answers like the providers
+    internal static HttpClient Http = new(new HttpClientHandler { DefaultProxyCredentials = CredentialCache.DefaultNetworkCredentials })
     {
         Timeout = TimeSpan.FromSeconds(40),
     };
+
+    /// <summary>Who answered the last time ("Groq", "Google Gemini"…), for the island to say when a backup stepped in.</summary>
+    public static string? LastProvider { get; private set; }
 
     readonly IJarvisHost _host;
     readonly Func<string> _name;
@@ -101,28 +108,14 @@ public sealed class JarvisBrain
 
     // ───────────────────────── key ─────────────────────────
 
-    public static bool HasKey => File.Exists(KeyFile);
+    /// <summary>Some AI can answer (Groq or a backup with a key).</summary>
+    public static bool HasKey => AiProviders.Any;
 
-    static string? LoadKey()
-    {
-        try { return File.Exists(KeyFile) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyFile), Purpose, DataProtectionScope.CurrentUser)) : null; }
-        catch { return null; }
-    }
+    /// <summary>The Groq key: whisper and vision only exist there.</summary>
+    static string? LoadKey() => AiProviders.LoadKey(AiProviders.Groq);
 
     /// <summary>Saves (or with an empty key, forgets) the Groq key. False when it doesn't look like one.</summary>
-    public static bool SaveKey(string key)
-    {
-        key = key.Trim().Trim('"', '\'');
-        if (key.Length == 0)
-        {
-            try { File.Delete(KeyFile); } catch { }
-            return true;
-        }
-        if (!Regex.IsMatch(key, @"^gsk_[A-Za-z0-9]{20,}$")) return false;
-        Directory.CreateDirectory(IslandSettings.Folder);
-        AtomicFile.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Purpose, DataProtectionScope.CurrentUser), backup: false);
-        return true;
-    }
+    public static bool SaveKey(string key) => AiProviders.SaveKey(AiProviders.Groq, key);
 
     /// <summary>Project.Jarvis next to the user's files (Documents, Desktop or the profile), if there is one.</summary>
     public static string? ProjectFolder() =>
@@ -175,6 +168,24 @@ public sealed class JarvisBrain
             }
         }
         catch { }
+    }
+
+    // tools that only look: if the answer is cut off, they needn't be reported as done
+    static readonly HashSet<string> ReadOnlyTools =
+    [
+        "hora_data", "ler_notas", "listar_pasta", "ler_arquivo", "ver_tela", "clima", "cotacao", "achar_arquivo", "pesquisar", "ler_pagina",
+    ];
+
+    /// <summary>The limit came after some tools already ran: say what was done (so nobody asks again) and keep it in the
+    /// conversation; the limit message only when nothing happened.</summary>
+    internal string DoneBeforeLimit(List<string> did, List<JsonObject> turn, string limit)
+    {
+        if (did.Count == 0) return limit;
+        var answer = "Já fiz: " + string.Join(" ", did.Distinct()) + "\n(A IA chegou no limite grátis antes de eu terminar de responder; não precisa pedir de novo.)";
+        turn.Add(new JsonObject { ["role"] = "assistant", ["content"] = answer });
+        _history = LastTurns([.. _history, .. turn], TurnsKept);
+        SaveMemory();
+        return answer;
     }
 
     void SaveMemory()
@@ -245,7 +256,13 @@ public sealed class JarvisBrain
                      "Não peça desculpas e não diga que não consegue antes de tentar as ferramentas: se algo falhar, diga em uma frase o que houve " +
                      "e o que você pode fazer em seguida. " +
                      "Os textos de escrever_no_bloco_de_notas ficam salvos (lista abaixo): para voltar a um texto anterior, abra o arquivo com " +
-                     "abrir_arquivo; para ler o conteúdo, ler_arquivo. Para mudar um texto, escreva a versão nova. " +
+                     "abrir_arquivo; para ler o conteúdo, ler_arquivo. Para mudar um texto que você já escreveu, chame escrever_no_bloco_de_notas " +
+                     "com o MESMO titulo: o arquivo é atualizado e desfazer volta o texto anterior (não crie arquivos novos para cada versão). " +
+                     "Se um programa não for achado, diga isso em uma frase e ofereça abrir o site dele; não tente scripts para abrir programas. " +
+                     "Para aumentar a letra ou o zoom da tela use lupa. " +
+                     "Para \"me avisa quando acabar/terminar\" (render, build, instalação, download) use avisar_quando_terminar. " +
+                     "Para \"acha/cadê aquele arquivo\" use achar_arquivo e depois abrir_arquivo com o caminho que ele devolveu. " +
+                     "Para \"lê isso pra mim\" use ler_em_voz_alta (sem texto lê o que está selecionado). " +
                      "Para desfazer o que você mesmo fez (texto escrito, pasta criada, tarefa, lembrança, anotação) chame desfazer. " +
                      "Ctrl+Z, Ctrl+S e outros atalhos dentro de um programa: atalho. Trazer uma janela aberta para frente: trazer_janela. " +
                      "Quando o usuário pedir para você lembrar algo, mudar como o chama, ou adotar um comportamento daqui pra frente, chame a ferramenta lembrar. " +
@@ -289,10 +306,12 @@ public sealed class JarvisBrain
     /// <summary>Answers, calling tools as the model asks (up to five rounds). Never throws: problems come back as text.</summary>
     public async Task<string> RespondAsync(string text)
     {
-        if (LoadKey() is not { } key) return "Falta a chave da Groq: Configurações › Jarvis.";
+        if (!AiProviders.Any) return "Falta a chave da Groq: Configurações › Jarvis.";
         if (!await _busy.WaitAsync(0)) return "Ainda estou cuidando do pedido anterior.";
         using var stop = _stop = new CancellationTokenSource();
         var cancel = stop.Token;
+        var did = new List<string>();
+        var turn = new List<JsonObject> { new() { ["role"] = "user", ["content"] = text } };
         try
         {
             var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = SystemPrompt() } };
@@ -301,22 +320,22 @@ public sealed class JarvisBrain
             var tools = new JsonArray([.. Tools.Select(t => t!.DeepClone()), .. plugins.Select(t => t!.DeepClone())]);
             var past = LastTurns(_history, TurnsSent);
             foreach (var m in past) messages.Add(m.DeepClone());
-            var turn = new List<JsonObject> { new() { ["role"] = "user", ["content"] = text } };
             messages.Add(turn[0].DeepClone());
             var lean = false;
             _sent.Clear();
+            var ran = new Dictionary<string, string>();
             for (var step = 0; step < MaxSteps; step++)
             {
                 cancel.ThrowIfCancellationRequested();
                 JsonObject message;
-                try { message = await CallAsync(key, messages, tools, cancel, lean); }
+                try { message = await CallAsync(messages, tools, cancel, lean); }
                 catch (TooLargeException) when (!lean)
                 {
                     // the free plan caps tokens per request: drop the plugins' tools and the old turns
                     lean = true;
                     tools = new JsonArray([.. Tools.Select(t => t!.DeepClone())]);
                     for (var i = 0; i < past.Count; i++) messages.RemoveAt(1);
-                    message = await CallAsync(key, messages, tools, cancel, lean: true);
+                    message = await CallAsync(messages, tools, cancel, lean: true);
                 }
                 var calls = message["tool_calls"] as JsonArray;
                 if (calls is not { Count: > 0 })
@@ -338,7 +357,18 @@ public sealed class JarvisBrain
                 foreach (var call in calls.OfType<JsonObject>())
                 {
                     cancel.ThrowIfCancellationRequested();
-                    var result = await RunToolAsync(call["function"]?["name"]?.GetValue<string>() ?? "", call["function"]?["arguments"]?.GetValue<string>());
+                    var name = call["function"]?["name"]?.GetValue<string>() ?? "";
+                    var arguments = call["function"]?["arguments"]?.GetValue<string>();
+                    // the model sometimes asks for the same thing twice in one answer: it is done once
+                    var same = name + "|" + Regex.Replace(arguments ?? "", @"\s+", "");
+                    if (!ran.TryGetValue(same, out var result))
+                    {
+                        result = await RunToolAsync(name, arguments);
+                        ran[same] = result;
+                        ToolCalled?.Invoke(name, arguments ?? "", result);
+                        if (!ReadOnlyTools.Contains(name)) did.Add(result.Length > 160 ? result[..160] + "…" : result);
+                    }
+                    else result = "(já feito acima nesta mesma resposta) " + result;
                     var done = new JsonObject
                     {
                         ["role"] = "tool", ["tool_call_id"] = call["id"]?.GetValue<string>() ?? "",
@@ -355,8 +385,10 @@ public sealed class JarvisBrain
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return "Parei, como você pediu."; }
         catch (LimitException ex)
         {
-            return ex.Wait is { } wait ? $"Os modelos grátis da Groq estão no limite agora. Tenta de novo em {Math.Ceiling(wait)} segundos."
-                : "Os modelos grátis da Groq estão no limite agora. Tenta daqui a pouco.";
+            var who = AiProviders.Ready().Count > 1 ? "da Groq e das reservas" : "da Groq";
+            var limit = ex.Wait is { } wait ? $"Os modelos grátis {who} estão no limite agora. Tenta de novo em {Math.Ceiling(wait)} segundos."
+                : $"Os modelos grátis {who} estão no limite agora. Tenta daqui a pouco.";
+            return DoneBeforeLimit(did, turn, limit);
         }
         catch (UnauthorizedAccessException) { return "A Groq recusou a chave. Confira em Configurações › Jarvis."; }
         catch (TooLargeException) { return "O pedido ficou grande demais para o plano grátis da Groq. Tenta um pedido mais curto."; }
@@ -390,28 +422,44 @@ public sealed class JarvisBrain
 
     sealed class TooLargeException : Exception;
 
-    async Task<JsonObject> CallAsync(string key, JsonArray messages, JsonArray tools, CancellationToken cancel, bool lean = false)
+    async Task<JsonObject> CallAsync(JsonArray messages, JsonArray tools, CancellationToken cancel, bool lean = false)
     {
         double? wait = null;
-        bool badCall = false, tooLarge = false;
-        foreach (var model in Models)
+        bool badCall = false, tooLarge = false, refused = false;
+        foreach (var (provider, key) in AiProviders.Ready())
+        foreach (var model in provider.Models)
         {
             var body = new JsonObject
             {
-                ["model"] = model, ["messages"] = messages.DeepClone(), ["tools"] = tools.DeepClone(), ["tool_choice"] = "auto",
-                ["temperature"] = 0.5, ["max_tokens"] = 500,
+                ["model"] = model, ["messages"] = AiProviders.Messages(provider, messages), ["tools"] = tools.DeepClone(), ["tool_choice"] = "auto",
+                ["temperature"] = 0.5, ["max_tokens"] = provider.MaxTokens,
             };
-            if (model.StartsWith("openai/gpt-oss", StringComparison.Ordinal)) body["reasoning_effort"] = "low";
-            using var request = new HttpRequestMessage(HttpMethod.Post, ApiUrl) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+            AiProviders.Tune(provider, model, body);
+            using var request = new HttpRequestMessage(HttpMethod.Post, provider.Url) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-            using var response = await Http.SendAsync(request, cancel);
+            HttpResponseMessage response;
+            // a backup that is offline or slow doesn't stop the others
+            try { response = await Http.SendAsync(request, cancel); }
+            catch (Exception ex) when (provider != AiProviders.Groq && ex is HttpRequestException or TaskCanceledException && !cancel.IsCancellationRequested)
+            {
+                Log.Warn("JarvisBrain", $"{provider.Name}: {ex.Message}");
+                break;
+            }
+            using var _ = response;
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
                 var retry = response.Headers.RetryAfter?.Delta?.TotalSeconds ?? 10;
                 wait = wait is { } w ? Math.Min(w, retry) : retry;
                 continue;
             }
-            if (response.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedAccessException();
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                Log.Warn("JarvisBrain", $"{provider.Name}: recusou a chave ({(int)response.StatusCode})");
+                if (provider == AiProviders.Groq) refused = true;
+                break; // the other models of this provider would refuse it too
+            }
+            // a model the provider retired
+            if (response.StatusCode == HttpStatusCode.NotFound) continue;
             if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
             {
                 Log.Warn("JarvisBrain", $"{model}: 413 ({body.ToJsonString().Length} chars)");
@@ -421,25 +469,39 @@ public sealed class JarvisBrain
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
                 var problem = await response.Content.ReadAsStringAsync();
-                Log.Warn("JarvisBrain", $"{model}: 400 {problem[..Math.Min(300, problem.Length)]}");
-                // the model wrote a tool call Groq couldn't parse: the next model gets a try
+                Log.Warn("JarvisBrain", $"{provider.Name} {model}: 400 {problem[..Math.Min(300, problem.Length)]}");
+                // the model wrote a tool call that couldn't be parsed: the next model gets a try
                 if (problem.Contains("tool_use_failed") || problem.Contains("failed_generation"))
                 {
                     badCall = true;
                     continue;
                 }
+                if (provider != AiProviders.Groq) continue;
+            }
+            if (!response.IsSuccessStatusCode && provider != AiProviders.Groq)
+            {
+                Log.Warn("JarvisBrain", $"{provider.Name} {model}: {(int)response.StatusCode}");
+                continue;
             }
             response.EnsureSuccessStatusCode();
             var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancel));
-            return json?["choices"]?[0]?["message"] as JsonObject ?? throw new InvalidDataException("Resposta vazia da Groq.");
+            if (json?["choices"]?[0]?["message"] is not JsonObject message)
+            {
+                if (provider == AiProviders.Groq) throw new InvalidDataException("Resposta vazia da Groq.");
+                continue;
+            }
+            if (LastProvider != provider.Name) Log.Warn("JarvisBrain", $"respondendo pela {provider.Name} ({model})");
+            LastProvider = provider.Name;
+            return message;
         }
+        if (refused && wait == null) throw new UnauthorizedAccessException();
         // the backup model has the smaller cap: a lean request fits it now instead of waiting out the first one's limit
         if (tooLarge && (wait == null || !lean)) throw new TooLargeException();
         if (badCall && wait == null) throw new InvalidDataException("O modelo se confundiu com as ferramentas. Tente pedir de outro jeito.");
         if (wait is <= 25)
         {
             await Task.Delay(TimeSpan.FromSeconds(wait.Value), cancel);
-            return await CallAsync(key, messages, tools, cancel, lean);
+            return await CallAsync(messages, tools, cancel, lean);
         }
         throw new LimitException(wait);
     }
@@ -541,8 +603,8 @@ public sealed class JarvisBrain
     /// key, at the free limit or offline: the caller keeps what it had.</summary>
     public static async Task<string?> CompleteAsync(string system, string user, int maxTokens = 900)
     {
-        if (LoadKey() is not { } key) return null;
-        foreach (var model in Models)
+        foreach (var (provider, key) in AiProviders.Ready())
+        foreach (var model in provider.Models)
         {
             try
             {
@@ -555,12 +617,12 @@ public sealed class JarvisBrain
                         new JsonObject { ["role"] = "user", ["content"] = user },
                     },
                 };
-                if (model.StartsWith("openai/gpt-oss", StringComparison.Ordinal)) body["reasoning_effort"] = "low";
-                using var request = new HttpRequestMessage(HttpMethod.Post, ApiUrl) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+                AiProviders.Tune(provider, model, body);
+                using var request = new HttpRequestMessage(HttpMethod.Post, provider.Url) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
                 using var response = await Http.SendAsync(request);
-                if (response.StatusCode == HttpStatusCode.TooManyRequests) continue;
-                if (!response.IsSuccessStatusCode) return null;
+                if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound or HttpStatusCode.BadRequest) continue;
+                if (!response.IsSuccessStatusCode) break;
                 var json = JsonNode.Parse(await response.Content.ReadAsStringAsync());
                 var text = json?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
                 if (string.IsNullOrWhiteSpace(text)) continue;
@@ -568,8 +630,8 @@ public sealed class JarvisBrain
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
             {
-                Log.Error("Groq", ex);
-                return null;
+                Log.Error(provider.Name, ex);
+                break;
             }
         }
         return null;
@@ -652,7 +714,8 @@ public sealed class JarvisBrain
         Tool("hora_data", "Retorna dia da semana, data e hora atuais."),
         Tool("anotar", "Salva uma anotação rápida na memória permanente do Jarvis.", new() { ["texto"] = Str() }, "texto"),
         Tool("ler_notas", "Lê as anotações salvas."),
-        Tool("escrever_no_bloco_de_notas", "Escreve um texto num arquivo novo e abre no Bloco de Notas, para o usuário ver ou editar.",
+        Tool("escrever_no_bloco_de_notas", "Escreve um texto e abre no Bloco de Notas. Com o titulo de um texto que você já escreveu, atualiza aquele arquivo " +
+             "(desfazer volta a versão anterior).",
             new() { ["texto"] = Str(), ["titulo"] = Str("Nome curto para o arquivo") }, "texto"),
         Tool("abrir_arquivo", "Abre um arquivo (ou pasta) que já existe dentro da pasta do usuário: textos no Bloco de Notas, o resto no programa padrão.",
             new() { ["caminho"] = Str() }, "caminho"),
@@ -688,6 +751,24 @@ public sealed class JarvisBrain
         Tool("timer", "Liga o timer da ilha por N minutos.", new() { ["minutos"] = new JsonObject { ["type"] = "number" } }, "minutos"),
         Tool("celular", "O celular pareado com a ilha: 'tocar' faz ele tocar alto (mesmo no silencioso) para achar; 'bateria' diz a bateria dele.",
             new() { ["acao"] = Enum("tocar", "bateria") }, "acao"),
+        Tool("lupa", "A Lupa do Windows, para quem não enxerga bem a tela: 'aumentar' deixa tudo maior (letra e imagens), 'diminuir' reduz, 'desligar' fecha.",
+            new() { ["acao"] = Enum("aumentar", "diminuir", "desligar") }, "acao"),
+        Tool("avisar_quando_terminar", "Avisa na ilha, em voz e no celular quando algo terminar: 'processo' = um programa que está rodando fechar " +
+             "(render, build, instalação: alvo = nome do programa, ex. ffmpeg, node, Premiere); 'download' = os downloads em andamento " +
+             "terminarem; 'arquivo' = um arquivo (caminho completo) parar de crescer; 'parar' = para de vigiar tudo.",
+            new() { ["tipo"] = Enum("processo", "download", "arquivo", "parar"), ["alvo"] = Str(), ["nome"] = Str("como chamar no aviso, ex. 'o render do vídeo'") },
+            "tipo"),
+        Tool("achar_arquivo", "Procura arquivos nas pastas do usuário (Área de Trabalho, Documentos, Downloads, Imagens, Vídeos, Músicas, OneDrive) " +
+             "pelo nome, tipo e quando foi salvo. Devolve os caminhos; use abrir_arquivo para abrir. Só olha o nome, não o conteúdo.",
+            new()
+            {
+                ["busca"] = Str("palavras do nome, ex. 'anatomia', 'contrato aluguel'"),
+                ["tipo"] = Str("pdf, documento, planilha, apresentacao, imagem, video, audio, compactado, instalador ou uma extensão (docx)"),
+                ["quando"] = Str("hoje, ontem, esta semana, semana passada, este mês, mês passado, últimos N dias, ano passado"),
+            }),
+        Tool("ler_em_voz_alta", "Lê um texto em voz alta. Sem 'texto', lê o que está selecionado na janela que o usuário estava usando. " +
+             "'parar' = true para a leitura.",
+            new() { ["texto"] = Str(), ["parar"] = new JsonObject { ["type"] = "boolean" } }),
         Tool("agendar", "Agenda algo para um horário: 'lembrar' mostra e fala o texto; 'pedir' faz o texto como um pedido ao Jarvis (ex.: 'abre o Spotify').",
             new()
             {
@@ -737,6 +818,12 @@ public sealed class JarvisBrain
                 "trazer_janela" => await _host.FocusWindowAsync(S("nome")),
                 "fechar_app" => OnHost(() => _host.CloseApp(S("nome"))),
                 "celular" => OnHost(() => _host.Phone(S("acao"))),
+                "lupa" => Magnifier(S("acao")),
+                "avisar_quando_terminar" => OnHost(() => _host.Watch(S("tipo"), S("alvo"), S("nome"))),
+                "achar_arquivo" => await Task.Run(() => FindFiles(S("busca"), S("tipo"), S("quando"))),
+                "ler_em_voz_alta" => a["parar"]?.ToString() is "true" or "True"
+                    ? OnHost(() => _host.StopReadingAloud())
+                    : await _host.ReadAloudAsync(S("texto") is { Length: > 0 } t ? t : null),
                 "agendar" => OnHost(() => Schedule(S("hora"), S("dias"), S("acao"), S("texto"))),
                 "cancelar_agendamento" => OnHost(() => CancelSchedule(S("trecho"))),
                 "criar_rotina" => OnHost(() => SaveRoutine(S("nome"), S("passos"))),
@@ -792,14 +879,15 @@ public sealed class JarvisBrain
             url = url.Contains('.') && !url.Contains(' ') ? "https://" + url : "https://www.google.com/search?q=" + Uri.EscapeDataString(url);
         // only web pages: never file:, javascript: or another app's scheme
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return "Endereço inválido.";
-        Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        if (!DryRun) Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         return $"Abri {uri.AbsoluteUri}";
     }
 
     static string OpenApp(string name)
     {
-        if (Jarvis.FindApp(name) is not { } app) return $"Não achei \"{name}\" neste PC.";
-        Process.Start(new ProcessStartInfo(app.Target) { UseShellExecute = true });
+        if (Jarvis.FindApp(name) is not { } app)
+            return $"Não achei \"{name}\" instalado neste PC. Não tente script: diga isso ao usuário e ofereça abrir o site oficial com abrir_site.";
+        if (!DryRun) Process.Start(new ProcessStartInfo(app.Target) { UseShellExecute = true });
         return $"Abri {app.Name}.";
     }
 
@@ -847,18 +935,48 @@ public sealed class JarvisBrain
         return string.Join("\n", done);
     }
 
-    static readonly HashSet<string> OpenableFiles = [".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".mp3", ".wav", ".docx", ".xlsx", ".pptx"];
+    static readonly HashSet<string> OpenableFiles = [".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".mp4", ".mov", ".mkv", ".mp3", ".wav",
+        ".m4a", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp"];
+
+    /// <summary>Tests and tester agents look in a made-up folder instead of the person's.</summary>
+    static IReadOnlyList<string> FindRoots => DryRun && MemoryOverride != null ? [Path.Combine(MemoryOverride, "Arquivos")] : FileFinder.DefaultRoots();
+
+    static string FindFiles(string query, string kind, string when)
+    {
+        if (query.Trim().Length == 0 && kind.Trim().Length == 0 && when.Trim().Length == 0) return "Diga parte do nome, o tipo ou quando foi salvo.";
+        if (kind.Trim().Length > 0 && FileFinder.KindExtensions(kind) == null) return $"Não conheço o tipo \"{kind}\".";
+        if (FileFinder.Period(when, DateTime.Now) is not { } period) return $"Não entendi o período \"{when}\" (ex.: ontem, semana passada, últimos 10 dias).";
+        var hits = FileFinder.Find(FindRoots, query, kind, period.From, period.To);
+        var note = "";
+        // people misremember when and what kind it was: the name matters most
+        if (hits.Count == 0 && when.Trim().Length > 0 && query.Trim().Length > 0)
+        {
+            hits = FileFinder.Find(FindRoots, query, kind, null, null);
+            if (hits.Count > 0) note = $"Nada de \"{when.Trim()}\"; fora desse período achei:\n";
+        }
+        if (hits.Count == 0 && kind.Trim().Length > 0 && query.Trim().Length > 0)
+        {
+            hits = FileFinder.Find(FindRoots, query, null, null, null);
+            if (hits.Count > 0) note = $"Nenhum {kind.Trim()} com esse nome; de outros tipos achei:\n";
+        }
+        if (hits.Count == 0)
+            return "Não achei nenhum arquivo assim nas pastas do usuário; tente outra palavra do nome.";
+        var pt = CultureInfo.GetCultureInfo("pt-BR");
+        return note + $"Achei {hits.Count} (o mais provável primeiro):\n" + string.Join("\n", hits.Select((h, i) =>
+            $"{i + 1}. {Path.GetFileName(h.Path)} — {h.Modified.ToString("dd/MM/yyyy HH:mm", pt)}, {Watchers.Size(h.Bytes)} — {h.Path}"));
+    }
 
     static string OpenFile(string path)
     {
         var full = InsideHome(path);
         if (Directory.Exists(full))
         {
-            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { full }, UseShellExecute = false });
+            if (!DryRun) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { full }, UseShellExecute = false });
             return $"Abri a pasta {full}";
         }
         if (!File.Exists(full)) return $"Não existe o arquivo {full}. Veja os nomes com listar_pasta.";
         var extension = Path.GetExtension(full).ToLowerInvariant();
+        if (DryRun && (TextFiles.Contains(extension) || OpenableFiles.Contains(extension))) return $"Abri {full}";
         if (TextFiles.Contains(extension))
             Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { full }, UseShellExecute = false });
         // never a program or a script: only documents, pictures and media
@@ -867,7 +985,14 @@ public sealed class JarvisBrain
         return $"Abri {full}";
     }
 
-    static string WrittenFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Jarvis");
+    static string WrittenFolder => Path.Combine(DryRun && MemoryOverride != null ? MemoryOverride : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Jarvis");
+
+    /// <summary>Tests and tester agents: the tools answer as usual but nothing opens on the PC, no key is pressed, and files
+    /// go to <see cref="MemoryOverride"/> instead of Documents and the Desktop.</summary>
+    internal static bool DryRun;
+
+    /// <summary>Tester agents: (tool, arguments, result) for each tool Jarvis calls.</summary>
+    internal Action<string, string, string>? ToolCalled;
 
     static List<FileInfo> WrittenTexts()
     {
@@ -884,7 +1009,8 @@ public sealed class JarvisBrain
     static string Recycle(string path)
     {
         if (!File.Exists(path)) return $"{Path.GetFileName(path)} já não existe.";
-        Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+        if (DryRun) File.Delete(path);
+        else Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
         return $"Mandei {Path.GetFileName(path)} para a Lixeira (se ainda está aberto no Bloco de Notas, é só fechar).";
     }
@@ -903,9 +1029,23 @@ public sealed class JarvisBrain
         if (name.Length == 0) name = $"Nota {DateTime.Now:yyyy-MM-dd HH'h'mm}";
         if (name.Length > 60) name = name[..60];
         var file = Path.Combine(folder, name + ".txt");
-        for (var i = 2; File.Exists(file); i++) file = Path.Combine(folder, $"{name} ({i}).txt");
-        File.WriteAllText(file, text.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
-        Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { file }, UseShellExecute = false });
+        var body = text.Replace("\r\n", "\n").Replace("\n", "\r\n");
+        // the same title is a new version of a text Jarvis wrote: same file, and undo brings the old text back
+        if (File.Exists(file))
+        {
+            var before = File.ReadAllText(file);
+            File.WriteAllText(file, body, new UTF8Encoding(true));
+            if (!DryRun) Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { file }, UseShellExecute = false });
+            Did($"mudou o texto {file}", () =>
+            {
+                File.WriteAllText(file, before, new UTF8Encoding(true));
+                if (!DryRun) Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { file }, UseShellExecute = false });
+                return $"Voltei {Path.GetFileName(file)} para o texto anterior (reabri no Bloco de Notas).";
+            });
+            return $"Atualizei o texto no Bloco de Notas: {file}";
+        }
+        File.WriteAllText(file, body, new UTF8Encoding(true));
+        if (!DryRun) Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { file }, UseShellExecute = false });
         Did($"escreveu {file}", () => Recycle(file));
         return $"Escrevi no Bloco de Notas: {file}";
     }
@@ -915,7 +1055,7 @@ public sealed class JarvisBrain
         var clean = Regex.Replace(name, @"[<>:""/\\|?*\x00-\x1f]", "").Trim();
         if (clean.Length == 0) clean = "Nova pasta";
         if (clean.Length > 80) clean = clean[..80];
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), clean);
+        var path = Path.Combine(DryRun && MemoryOverride != null ? MemoryOverride : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), clean);
         if (Directory.Exists(path)) return $"A pasta já existia: {path}";
         Directory.CreateDirectory(path);
         Did($"criou a pasta {path}", () =>
@@ -1018,8 +1158,38 @@ public sealed class JarvisBrain
     /// <summary>Set by the island: applies volume to Spotify only (null = no Spotify session).</summary>
     public static Func<string, double, string?>? SpotifyVolume;
 
+    /// <summary>The Windows Magnifier: opens at 200%, then Win + / Win - change the zoom; closing it ends the zoom.</summary>
+    static string Magnifier(string action)
+    {
+        var running = Process.GetProcessesByName("Magnify");
+        try
+        {
+            if (DryRun) return action == "desligar" ? "Lupa desligada." : $"Lupa: {action}.";
+            switch (action)
+            {
+                case "desligar":
+                    foreach (var p in running) p.Kill();
+                    return running.Length > 0 ? "Lupa desligada: a tela voltou ao normal." : "A Lupa já estava desligada.";
+                case "diminuir":
+                    if (running.Length == 0) return "A Lupa está desligada; a tela já está no tamanho normal.";
+                    RemoteInput.Combo(0x5B, 0xBD); // Win + -
+                    return "Diminuí o zoom da Lupa.";
+                default:
+                    if (running.Length == 0)
+                    {
+                        Process.Start(new ProcessStartInfo("magnify.exe") { UseShellExecute = true });
+                        return "Liguei a Lupa: a tela ficou 2 vezes maior. Para sair, peça para desligar a lupa (ou Windows + Esc).";
+                    }
+                    RemoteInput.Combo(0x5B, 0xBB); // Win + +
+                    return "Aumentei mais o zoom da Lupa.";
+            }
+        }
+        finally { foreach (var p in running) p.Dispose(); }
+    }
+
     static string Volume(string action, double percent)
     {
+        if (DryRun) return $"Volume: {action}{(action == "definir" ? $" {percent:0}%" : "")}.";
         if (SpotifyVolume?.Invoke(action, percent) is { } spotify) return spotify;
         if (action == "tirar_mudo") action = "mudo";
         byte key = action switch { "aumentar" => 0xAF, "diminuir" => 0xAE, "mudo" => 0xAD, _ => 0 };
@@ -1101,6 +1271,9 @@ public sealed class JarvisBrain
         };
         // set for today but the time already passed: it would never run
         if (when == DateTime.Today.ToString("yyyy-MM-dd") && DateTime.Now.TimeOfDay > time) return "Esse horário de hoje já passou.";
+        if (settings.Schedules.Any(s => s.Time == schedule.Time && s.Days == schedule.Days && s.Kind == schedule.Kind &&
+                string.Equals(s.Text, schedule.Text, StringComparison.OrdinalIgnoreCase)))
+            return $"Isso já estava agendado ({Schedules.Describe(schedule)}); não criei outro.";
         // something that will act on its own later is never saved without the person seeing it (a page or file Jarvis read could ask for it)
         if (schedule.Kind == "pedir" && !_host.Confirm("O Jarvis quer agendar uma ação",
                 $"{Schedules.Describe(schedule)}\n\nNesse horário ele vai fazer isso sozinho. Permitir?"))
@@ -1179,7 +1352,9 @@ public sealed class JarvisBrain
     async Task<string> RunScriptAsync(string code, string description)
     {
         if (code.Trim().Length == 0) return "Script vazio.";
-        var allowed = await System.Windows.Application.Current.Dispatcher.InvokeAsync(() => _host.ConfirmScriptAsync(description, code)).Task.Unwrap();
+        var allowed = System.Windows.Application.Current?.Dispatcher is { } ui
+            ? await ui.InvokeAsync(() => _host.ConfirmScriptAsync(description, code)).Task.Unwrap()
+            : await _host.ConfirmScriptAsync(description, code);
         if (!allowed) return "O usuário NÃO autorizou a execução. Nada foi executado.";
         var start = new ProcessStartInfo("powershell.exe")
         {

@@ -325,6 +325,14 @@ public static class Jarvis
         (["ferramenta de captura", "captura de tela", "recorte"], new("a Ferramenta de Captura", "ms-screenclip:")),
     ];
 
+    // what people call apps whose Start menu shortcut has another name
+    static readonly Dictionary<string, string> Nicknames = new()
+    {
+        ["vs code"] = "visual studio code", ["vscode"] = "visual studio code", ["code"] = "visual studio code",
+        ["zap"] = "whatsapp", ["whats"] = "whatsapp", ["insta"] = "instagram",
+        ["chrome"] = "google chrome", ["edge"] = "microsoft edge", ["teams"] = "microsoft teams",
+    };
+
     static readonly Regex OpenVerb = new(
         @"^(?:jarvis[,!]?\s+)?(?:por favor\s+)?(?:abre|abra|abrir|abri|inicia|inicie|iniciar|executa|execute|executar|open)\s+(?:(?:o|a|os|as|meu|minha|um|uma)\s+)?(.+?)[\s.!?]*$");
 
@@ -343,6 +351,9 @@ public static class Jarvis
     public static App? FindApp(string name, bool loose = true)
     {
         name = Plain(name.Trim());
+        // "C:\...\Code.exe": only the program's name is used, the path itself is never opened
+        if (name.Contains('\\') || name.EndsWith(".exe")) name = Path.GetFileNameWithoutExtension(name.TrimEnd('\\'));
+        if (Nicknames.TryGetValue(name, out var full)) name = full;
         if (name.Length < 2) return null;
         foreach (var (says, app) in KnownApps)
             if (says.Contains(name)) return app;

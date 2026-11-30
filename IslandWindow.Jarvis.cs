@@ -581,7 +581,7 @@ public partial class IslandWindow : IJarvisHost
         if (JarvisHistory.Count > JarvisHistoryMax) JarvisHistory.RemoveRange(0, JarvisHistory.Count - JarvisHistoryMax);
         SaveJarvisConversation();
         JarvisLast = reply;
-        var speak = !fromPhone && !fromChat && _settings.JarvisSpeak && Jarvis.CanSpeak;
+        var speak = !fromPhone && !fromChat && _settings.JarvisSpeak && Jarvis.CanSpeak && _reading == null;
         SetJarvisState(speak ? "Falando…" : "Pronto");
 
         // "pesquise…", "abre o YouTube": the link opens right away (only Google and YouTube over https)

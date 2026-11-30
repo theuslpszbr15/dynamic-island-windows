@@ -156,6 +156,8 @@ public sealed class IslandSettings
     public int BreakAfterMinutes { get; set; } = 120;
     /// <summary>"Bom dia": the first time at the PC each morning, the weather, the day's meetings and the open tasks.</summary>
     public bool MorningBrief { get; set; } = true;
+    /// <summary>How big the island is drawn, in percent (100 to 150), for whoever needs larger text.</summary>
+    public int IslandSize { get; set; } = 100;
     /// <summary>The day the morning summary was shown (yyyy-MM-dd).</summary>
     public string MorningShown { get; set; } = "";
     /// <summary>What Jarvis does at set times ("todo dia às 18h me lembra…").</summary>

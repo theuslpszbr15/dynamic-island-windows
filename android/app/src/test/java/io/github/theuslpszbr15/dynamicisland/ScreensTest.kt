@@ -105,6 +105,16 @@ class ScreensTest {
         pc = PcState("Blinding Lights", "The Weeknd", true, 62, false, 0),
     ))
 
+    /** The tile / widget panel over another app, with an answer and one on its way. */
+    @Test fun jarvisQuick() = captureRoboImage("build/screens/19-jarvis-rapido.png") {
+        AppTheme {
+            JarvisQuickPanel(LinkUi(status = LinkStatus.Connected, desktop = "PC-DO-MATHEUS", jarvis = listOf(
+                JarvisTurn("1", "me avisa quando o render acabar", "Vou avisar na ilha e no celular quando Adobe Premiere Pro fechar.", "done"),
+                JarvisTurn("2", "acha o pdf de anatomia da semana passada", "", "thinking"),
+            )), paired = true, asked = listOf("1", "2"), onAsk = {}, onListen = {}, onOpenApp = {}, onClose = {})
+        }
+    }
+
     private fun touchpad(name: String, mode: Int) = captureRoboImage("build/screens/$name.png") {
         CompositionLocalProvider(LocalStill provides true) {
             AppTheme { TouchpadScreen(connected = true, viaRelay = false, onClose = {}, initialMode = mode) }

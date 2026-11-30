@@ -136,9 +136,9 @@ fun AppScreen(
 // ───────────────────────── shared pieces ─────────────────────────
 
 @Composable
-private fun IconButton(icon: Int, onClick: () -> Unit) {
+private fun IconButton(icon: Int, description: String, onClick: () -> Unit) {
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Ui.Card).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = null, tint = Ui.Text, modifier = Modifier.size(19.dp))
+        Icon(painterResource(icon), contentDescription = description, tint = Ui.Text, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -153,12 +153,12 @@ private fun Header(
 ) {
     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (onBack != null) IconButton(R.drawable.ic_back, onBack)
+        if (onBack != null) IconButton(R.drawable.ic_back, "Voltar", onBack)
         Column(Modifier.weight(1f)) {
             UiTitle(title, size = 26)
             subtitle()
         }
-        if (onSettings != null) IconButton(R.drawable.ic_gear, onSettings)
+        if (onSettings != null) IconButton(R.drawable.ic_gear, "Ajustes", onSettings)
     }
 }
 
@@ -634,7 +634,8 @@ private fun JarvisTab(state: LinkUi) {
                 contentAlignment = Alignment.Center,
             ) {
                 // empty box: talk; something typed: send
-                Icon(painterResource(if (question.isBlank()) R.drawable.ms_mic else R.drawable.ms_send_fill), contentDescription = null,
+                Icon(painterResource(if (question.isBlank()) R.drawable.ms_mic else R.drawable.ms_send_fill),
+                    contentDescription = if (question.isBlank()) "Falar" else "Enviar",
                     tint = if (question.isBlank()) Ui.Text else Ui.OnAction, modifier = Modifier.size(22.dp))
             }
         }
@@ -677,7 +678,7 @@ private fun JarvisChat(history: List<PcTurn>, local: List<JarvisTurn>, ask: (Str
                 placeholder = { Text("Buscar na conversa") }, modifier = Modifier.weight(1f), shape = Ui.ButtonShape,
             ) else Text(if (lines.isEmpty()) "Nenhuma conversa ainda" else "Conversa com o Jarvis do PC", color = Ui.Muted, fontSize = 13.sp,
                 modifier = Modifier.weight(1f))
-            IconButton(R.drawable.ms_search) { searching = !searching; if (!searching) query = "" }
+            IconButton(R.drawable.ms_search, "Buscar na conversa") { searching = !searching; if (!searching) query = "" }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), reverseLayout = query.isBlank()) {
             if (shown.isEmpty()) item {

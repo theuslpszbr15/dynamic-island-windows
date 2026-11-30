@@ -201,6 +201,9 @@ public sealed partial class SettingsWindow : DarkWindow
                 _app.IslandHidden, _ => _app.ToggleHidden(), hide),
             Choice("Formato", "Pílula flutuando abaixo do topo ou colada na borda, como um notch.",
                 [(IslandShape.Pill, "Pílula flutuante"), (IslandShape.Notch, "Notch no topo")], S.Shape, _app.SetShape),
+            Choice("Tamanho", $"Letra, ícones e cartões maiores, para enxergar melhor. Selecione um texto e aperte {Hotkeys.Keys(S, "read")} para ouvir.",
+                [(100, "Normal"), (115, "Maior (115%)"), (130, "Grande (130%)"), (150, "Bem grande (150%)")],
+                S.IslandSize, v => { S.IslandSize = v; S.Save(); _app.Island.ApplyIslandSize(); }),
             Toggle("Recolher quando ociosa", "Sem nada acontecendo, vira uma barrinha fina no topo e deixa as abas clicáveis.",
                 S.DiscreetIdle, _ => _app.ToggleDiscreet()),
             Toggle("Esconder quando janela encostar no topo", "Se a janela focada estiver maximizada com abas no topo (ex.: Chrome/Edge), esconde a ilha até você passar o mouse ou sair dela.",
@@ -1051,9 +1054,44 @@ public sealed partial class SettingsWindow : DarkWindow
                  "lê o código e permite. O que você pede vai para a Groq; a chave fica guardada só neste PC (criptografada). " +
                  "Em outro PC, cole a chave de novo lá: ela não vai junto."),
             state,
-            Row("Chave da Groq", JarvisBrain.HasKey ? "Salva. Cole outra para trocar, ou salve vazio para apagar." : "console.groq.com › API Keys", keyRow),
+            Row("Chave da Groq", AiProviders.HasKey(AiProviders.Groq) ? "Salva. Cole outra para trocar, ou salve vazio para apagar." : "console.groq.com › API Keys", keyRow),
+            Note("IAs reserva: quando a Groq chega no limite grátis, o Jarvis continua pela próxima que tiver chave (na ordem abaixo). " +
+                 "Voz e visão continuam só pela Groq."),
+            BackupKeyRow(AiProviders.Gemini),
+            BackupKeyRow(AiProviders.GitHub),
+            BackupKeyRow(AiProviders.Mistral),
+            BackupKeyRow(AiProviders.OpenRouter),
+            BackupKeyRow(AiProviders.Cerebras),
             Row("Seu nome", "Como o Jarvis te chama.", name),
             actions);
+    }
+
+    /// <summary>A backup AI's key: paste and save (empty forgets it), or open the page that makes a free one.</summary>
+    FrameworkElement BackupKeyRow(AiProvider provider)
+    {
+        var key = new PasswordBox
+        {
+            Width = 230, FontSize = 12.5, Padding = new Thickness(8, 5, 8, 5), Background = Hover, Foreground = Brushes.White,
+            CaretBrush = Brushes.White, BorderThickness = new Thickness(1), BorderBrush = Line, ToolTip = provider.KeyHint,
+        };
+        var save = new Button { Content = "Salvar", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0) };
+        save.Click += (_, _) =>
+        {
+            if (!AiProviders.SaveKey(provider, key.Password))
+            {
+                DarkDialog.Ask(this, "Jarvis", $"Essa não parece uma chave da {provider.Name} ({provider.KeyHint}).", "OK", null);
+                return;
+            }
+            Render();
+        };
+        var create = new Button { Content = "Criar chave", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0) };
+        create.Click += (_, _) => Process.Start(new ProcessStartInfo(provider.Signup) { UseShellExecute = true });
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(key);
+        row.Children.Add(save);
+        row.Children.Add(create);
+        return Row("Reserva: " + provider.Name, AiProviders.HasKey(provider)
+            ? "✓ Salva. Salve vazio para apagar." : $"Grátis ({provider.KeyHint}).", row);
     }
 
     /// <summary>Who joins the Discord call. By default the island's own Discord app (nothing to set up: "Conectar" and

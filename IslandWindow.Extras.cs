@@ -176,6 +176,11 @@ public partial class IslandWindow
             CopyTextFromScreen();
             return;
         }
+        if (action == "read")
+        {
+            ReadSelectionAloud();
+            return;
+        }
         if (action == "hide")
         {
             // Over a full-screen app the island is already out of the way: the key shows it until pressed again.

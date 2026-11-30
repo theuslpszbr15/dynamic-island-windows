@@ -3,6 +3,7 @@ using Xunit;
 
 namespace DynamicIsland.Tests;
 
+[Collection("Jarvis statics")]
 public class JarvisTests
 {
     static readonly DateTime Now = new(2026, 11, 17, 9, 5, 0);
@@ -130,6 +131,9 @@ public class JarvisTests
         public string Phone(string action) { Done.Add("celular " + action); return action == "bateria" ? "Celular: 80% de bateria." : "Tocando."; }
         public IslandSettings Settings { get; } = new() { ReadOnly = true };
         public bool Confirm(string title, string message) => true;
+        public string Watch(string kind, string target, string? label) => "";
+        public Task<string> ReadAloudAsync(string? text) => Task.FromResult("");
+        public string StopReadingAloud() => "";
         public Task<string?> TakeScreenshotAsync() { Done.Add("print"); return Task.FromResult<string?>(null); }
         public string CloseApp(string name) { Done.Add("fechar " + name); return "Fechei."; }
     }

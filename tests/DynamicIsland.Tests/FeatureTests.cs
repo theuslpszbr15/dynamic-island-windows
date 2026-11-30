@@ -6,9 +6,10 @@ namespace DynamicIsland.Tests;
 
 /// <summary>Jarvis's undo, the Chat search, "Sempre" on approvals, the break reminder, schedules and the morning summary,
 /// and the new phone messages (battery, Ctrl+C/V, the conversation sent to the phone).</summary>
+[Collection("Jarvis statics")]
 public class FeatureTests
 {
-    sealed class Host : IJarvisHost
+    internal sealed class Host : IJarvisHost
     {
         public readonly List<string> Tasks = [];
         public void Remind(double minutes, string text) { }
@@ -29,6 +30,11 @@ public class FeatureTests
         public IslandSettings Settings { get; } = new() { ReadOnly = true };
         public bool Allow = true;
         public bool Confirm(string title, string message) => Allow;
+        public readonly List<string> Watches = [];
+        public string Watch(string kind, string target, string? label) { Watches.Add($"{kind}:{target}"); return "Vou avisar."; }
+        public string? ReadAloud;
+        public Task<string> ReadAloudAsync(string? text) { ReadAloud = text ?? "(seleção)"; return Task.FromResult("Lendo."); }
+        public string StopReadingAloud() { ReadAloud = null; return "Parei a leitura."; }
     }
 
     static (JarvisBrain Brain, Host Host, string Folder) NewBrain()
@@ -71,6 +77,32 @@ public class FeatureTests
     }
 
     [Fact]
+    public async Task ChangingATextKeepsTheFileAndUndoBringsTheOldTextBack()
+    {
+        var (brain, _, folder) = NewBrain();
+        JarvisBrain.DryRun = true;
+        try
+        {
+            await brain.RunToolAsync("escrever_no_bloco_de_notas", """{"titulo":"Receita","texto":"versão 1"}""");
+            Assert.StartsWith("Atualizei", await brain.RunToolAsync("escrever_no_bloco_de_notas", """{"titulo":"Receita","texto":"versão 2"}"""));
+            var file = Path.Combine(folder, "Jarvis", "Receita.txt");
+            Assert.Single(Directory.GetFiles(Path.Combine(folder, "Jarvis")));
+            Assert.Equal("versão 2", File.ReadAllText(file));
+
+            Assert.Contains("texto anterior", await brain.RunToolAsync("desfazer", "{}"));
+            Assert.Equal("versão 1", File.ReadAllText(file));
+            await brain.RunToolAsync("desfazer", "{}");
+            Assert.False(File.Exists(file));
+        }
+        finally
+        {
+            JarvisBrain.DryRun = false;
+            JarvisBrain.MemoryOverride = null;
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public async Task SchedulesAndRoutinesAreKeptAndUndone()
     {
         var (brain, host, folder) = NewBrain();
@@ -78,6 +110,8 @@ public class FeatureTests
         {
             Assert.StartsWith("Agendado", await brain.RunToolAsync("agendar", """{"hora":"18h","dias":"todos","acao":"lembrar","texto":"tomar o remédio"}"""));
             Assert.Equal("18:00", host.Settings.Schedules.Single().Time);
+            Assert.Contains("já estava agendado", await brain.RunToolAsync("agendar", """{"hora":"18:00","dias":"todos","acao":"lembrar","texto":"Tomar o remédio"}"""));
+            Assert.Single(host.Settings.Schedules);
             Assert.Contains("Não entendi o horário", await brain.RunToolAsync("agendar", """{"hora":"25:00","dias":"todos","acao":"lembrar","texto":"x"}"""));
             await brain.RunToolAsync("desfazer", "{}");
             Assert.Empty(host.Settings.Schedules);

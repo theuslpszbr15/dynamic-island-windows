@@ -218,6 +218,9 @@ public partial class IslandWindow : Window
     public void PositionWindow()
     {
         if (_hwnd == IntPtr.Zero) return;
+        var size = IslandScale;
+        if ((Root.LayoutTransform as ScaleTransform)?.ScaleX is not { } current ? size != 1 : current != size)
+            Root.LayoutTransform = size == 1 ? Transform.Identity : new ScaleTransform(size, size);
         var screen = TargetScreen();
         _screen = screen;
         var b = screen.Bounds;
@@ -231,6 +234,7 @@ public partial class IslandWindow : Window
         // Not Width/Height: WPF overwrites them with Windows' suggested rect after a DPI change.
         const double designWidth = 640, designHeight = 290;
         var b = (_screen ?? WinForms.Screen.PrimaryScreen!).Bounds;
+        scale *= IslandScale;
         int w = (int)Math.Round(designWidth * scale), h = (int)Math.Round(designHeight * scale);
         var left = b.X + (b.Width - w) / 2;
         return new Native.RECT { Left = left, Top = b.Y, Right = left + w, Bottom = b.Y + h };

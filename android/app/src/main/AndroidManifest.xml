@@ -157,6 +157,38 @@
             </intent-filter>
         </service>
 
+        <!-- "Jarvis do PC" without opening the app: quick settings tile, home screen widget, and the panel both open -->
+        <activity
+            android:name=".JarvisQuickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <service
+            android:name=".JarvisTileService"
+            android:exported="true"
+            android:icon="@drawable/ms_mic"
+            android:label="Jarvis do PC"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".JarvisWidget"
+            android:exported="true"
+            android:label="Jarvis do PC">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_jarvis_info" />
+        </receiver>
+
         <service
             android:name=".LinkService"
             android:exported="false"
