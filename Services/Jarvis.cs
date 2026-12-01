@@ -598,7 +598,7 @@ public static class Jarvis
         finally { try { File.Delete(Path.Combine(dir, name)); } catch { } }
     }
 
-    /// <summary>The voice's speed and pitch follow how Jarvis talks (Configurações › Jarvis › Jeito).</summary>
+    /// <summary>The voice's speed and pitch follow Jarvis's personality (Configurações › Jarvis › Personalidade do Jarvis).</summary>
     public static Personality Personality { get; set; } = Personalities.All[0];
 
     /// <summary>The Piper voice is downloaded, or Windows has a Portuguese voice.</summary>

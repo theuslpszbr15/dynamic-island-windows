@@ -37,10 +37,10 @@ public class PersonalityAndHudTests
         try
         {
             var brain = new JarvisBrain(host, () => "Teste");
-            Assert.Contains("Zoeiro", await brain.RunToolAsync("mudar_jeito", """{"jeito":"zoeiro"}"""));
+            Assert.Contains("Zoeiro", await brain.RunToolAsync("mudar_personalidade", """{"personalidade":"zoeiro"}"""));
             Assert.Equal("zoeiro", host.Settings.JarvisPersonality);
             Assert.Equal("zoeiro", Jarvis.Personality.Id);
-            Assert.Contains("Não conheço", await brain.RunToolAsync("mudar_jeito", """{"jeito":"pirata"}"""));
+            Assert.Contains("Não conheço", await brain.RunToolAsync("mudar_personalidade", """{"personalidade":"pirata"}"""));
             Assert.Contains("Padrão", await brain.RunToolAsync("desfazer", "{}"));
             Assert.Equal("padrao", host.Settings.JarvisPersonality);
         }

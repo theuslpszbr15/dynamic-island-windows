@@ -758,8 +758,8 @@ public sealed class JarvisBrain
             new() { ["acao"] = Enum("tocar", "bateria") }, "acao"),
         Tool("lupa", "A Lupa do Windows, para quem não enxerga bem a tela: 'aumentar' deixa tudo maior (letra e imagens), 'diminuir' reduz, 'desligar' fecha.",
             new() { ["acao"] = Enum("aumentar", "diminuir", "desligar") }, "acao"),
-        Tool("mudar_jeito", "Muda o jeito de você falar (o tom e a voz) quando o usuário pedir: padrao, serio, zoeiro, formal ou mae (mãe preocupada).",
-            new() { ["jeito"] = Enum("padrao", "serio", "zoeiro", "formal", "mae") }, "jeito"),
+        Tool("mudar_personalidade", "Muda a sua personalidade (o tom e a voz) quando o usuário pedir: padrao, serio, zoeiro, formal ou mae (mãe preocupada).",
+            new() { ["personalidade"] = Enum("padrao", "serio", "zoeiro", "formal", "mae") }, "personalidade"),
         Tool("avisar_quando_terminar", "Avisa na ilha, em voz e no celular quando algo terminar: 'processo' = um programa que está rodando fechar " +
              "(render, build, instalação: alvo = nome do programa, ex. ffmpeg, node, Premiere); 'download' = os downloads em andamento " +
              "terminarem; 'arquivo' = um arquivo (caminho completo) parar de crescer; 'parar' = para de vigiar tudo.",
@@ -833,7 +833,7 @@ public sealed class JarvisBrain
                 "fechar_app" => OnHost(() => _host.CloseApp(S("nome"))),
                 "celular" => OnHost(() => _host.Phone(S("acao"))),
                 "lupa" => Magnifier(S("acao")),
-                "mudar_jeito" => OnHost(() => ChangePersonality(S("jeito"))),
+                "mudar_personalidade" => OnHost(() => ChangePersonality(S("personalidade"))),
                 "avisar_quando_terminar" => OnHost(() => _host.Watch(S("tipo"), S("alvo"), S("nome"))),
                 "achar_arquivo" => await Task.Run(() => FindFiles(S("busca"), S("tipo"), S("quando"), S("conteudo"))),
                 "editar_print" => await EditPicture(S("acao"), S("alvo"), S("texto"), S("caminho")),
@@ -1110,20 +1110,20 @@ public sealed class JarvisBrain
 
     string ChangePersonality(string wanted)
     {
-        if (Personalities.Find(wanted) is not { } next) return $"Não conheço o jeito \"{wanted}\" (padrao, serio, zoeiro, formal ou mae).";
+        if (Personalities.Find(wanted) is not { } next) return $"Não conheço a personalidade \"{wanted}\" (padrao, serio, zoeiro, formal ou mae).";
         var settings = _host.Settings;
         var before = Personalities.For(settings.JarvisPersonality);
         settings.JarvisPersonality = next.Id;
         settings.Save();
         Jarvis.Personality = next;
-        Did($"mudou o jeito para {next.Name}", () =>
+        Did($"mudou a personalidade para {next.Name}", () =>
         {
             settings.JarvisPersonality = before.Id;
             settings.Save();
             Jarvis.Personality = before;
-            return $"Voltei ao jeito {before.Name}.";
+            return $"Voltei à personalidade {before.Name}.";
         });
-        return $"Pronto: agora falo no jeito {next.Name} ({next.Description}). Responda já nesse jeito, numa frase.";
+        return $"Pronto: agora estou com a personalidade {next.Name} ({next.Description}). Responda já nessa personalidade, numa frase.";
     }
 
     string Sent(string path, string said)

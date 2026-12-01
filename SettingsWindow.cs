@@ -792,7 +792,7 @@ public sealed partial class SettingsWindow : DarkWindow
                 [("", "Padrão do Windows"), .. JarvisMic.Devices().Select(d => (d, d))],
                 S.JarvisMic, m => { S.JarvisMic = m; S.Save(); _app.Island.ApplyWakeWord(); }),
             Toggle("Falar as respostas", "O Jarvis lê a resposta em voz alta (voz baixada ou a voz em português do Windows).", S.JarvisSpeak, v => { S.JarvisSpeak = v; S.Save(); }),
-            Choice("Jeito do Jarvis", "Como ele fala com você: o tom das respostas e a velocidade e o tom da voz. Também dá para pedir: \"Jarvis, fica zoeiro\".",
+            Choice("Personalidade do Jarvis", "Como ele fala com você: o tom das respostas e a velocidade e o tom da voz. Também dá para pedir: \"Jarvis, fica zoeiro\".",
                 Personalities.All.Select(p => (p.Id, $"{p.Name} · {p.Description}")).ToArray(),
                 Personalities.For(S.JarvisPersonality).Id, v =>
                 {
