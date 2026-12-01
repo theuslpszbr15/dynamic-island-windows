@@ -452,6 +452,14 @@ public partial class IslandWindow
         await Task.Delay(300);
         await Shot("46-jarvis-long");
         JarvisScroll.ScrollToVerticalOffset(0);
+        // a print Jarvis took: the picture in the corner, the link, Copiar and Celular
+        var print = System.IO.Path.Combine(folder, "01-compact-clock.png");
+        JarvisHistory.Add((true, "tira print da tela"));
+        JarvisHistory.Add((false, "Print tirado e enviado para o chat.\n" + JarvisBrain.Attachment + print));
+        SetJarvisState("Pronto");
+        UpdateJarvisUi();
+        await Task.Delay(300);
+        await Shot("46-jarvis-print");
         JarvisHistory.Clear();
         SetJarvisState("Pensando…");
         await Task.Delay(900);

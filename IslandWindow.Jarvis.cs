@@ -337,6 +337,7 @@ public partial class IslandWindow : IJarvisHost
             "Pensando…" => "Pensando…",
             _ => answer ?? "À disposição. Segure " + Hotkeys.Keys(_settings, "jarvis") + " e fale, ou toque em Escrever.",
         };
+        ShowJarvisFiles(JarvisState is "Ouvindo…" or "Transcrevendo…" or "Pensando…" ? null : answer);
         JarvisTalkText.Text = _mic != null ? "Enviar" : "Falar";
         JarvisTalkIcon.Text = _mic != null ? "\uE724" : "\uE720";
         var busy = ComputerBusy;

@@ -391,7 +391,7 @@ public sealed partial class SettingsWindow
     {
         var box = new StackPanel { Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         var exists = File.Exists(path);
-        void Open() { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch { } }
+        void Open() => SentFiles.Open(path);
         if (exists && ChatImages.Contains(Path.GetExtension(path).ToLowerInvariant()))
         {
             try
@@ -430,10 +430,7 @@ public sealed partial class SettingsWindow
             var open = new Button { Content = "Abrir", Style = (Style)Resources["Action"], Margin = new Thickness(12, 0, 0, 0) };
             open.Click += (_, _) => Open();
             var folder = new Button { Content = "Mostrar na pasta", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0) };
-            folder.Click += (_, _) =>
-            {
-                try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""); } catch { }
-            };
+            folder.Click += (_, _) => SentFiles.ShowInFolder(path);
             var copyPath = new Button { Content = "Copiar caminho", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0), ToolTip = path };
             copyPath.Click += (_, _) =>
             {
