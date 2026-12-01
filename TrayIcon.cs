@@ -5,6 +5,41 @@ namespace DynamicIsland;
 
 sealed class TrayIcon : IDisposable
 {
+    const int WM_GETOBJECT = 0x003D;
+    static bool _accessibilityLogged;
+
+    /// <summary>Screen readers, UI Automation and some Windows tools ask menus for their accessibility object. On PCs where
+    /// Windows' accessibility type library is broken WinForms throws there (and showed an error dialog): the menu then just
+    /// answers that it has none.</summary>
+    static bool BrokenAccessibility(ref WinForms.Message m, Exception ex)
+    {
+        if (m.Msg != WM_GETOBJECT || ex is not (TypeInitializationException or System.Runtime.InteropServices.COMException)) return false;
+        if (!_accessibilityLogged) Services.Log.Warn("Tray menu", "acessibilidade do Windows indisponível: " + ex.GetBaseException().Message);
+        _accessibilityLogged = true;
+        m.Result = IntPtr.Zero;
+        return true;
+    }
+
+    internal sealed class SafeMenu : WinForms.ContextMenuStrip
+    {
+        protected override void WndProc(ref WinForms.Message m)
+        {
+            try { base.WndProc(ref m); }
+            catch (Exception ex) when (BrokenAccessibility(ref m, ex)) { }
+        }
+    }
+
+    internal sealed class SafeDropDown : WinForms.ToolStripDropDownMenu
+    {
+        protected override void WndProc(ref WinForms.Message m)
+        {
+            try { base.WndProc(ref m); }
+            catch (Exception ex) when (BrokenAccessibility(ref m, ex)) { }
+        }
+    }
+
+    static WinForms.ToolStripMenuItem Submenu(string text) => new(text) { DropDown = new SafeDropDown() };
+
     readonly WinForms.NotifyIcon _icon;
     readonly Icon _image;
 
@@ -12,30 +47,30 @@ sealed class TrayIcon : IDisposable
     {
         var pill = new WinForms.ToolStripMenuItem("Pílula flutuante", null, (_, _) => app.SetShape(IslandShape.Pill));
         var notch = new WinForms.ToolStripMenuItem("Notch no topo", null, (_, _) => app.SetShape(IslandShape.Notch));
-        var shape = new WinForms.ToolStripMenuItem("Formato");
+        var shape = Submenu("Formato");
         shape.DropDownItems.AddRange([pill, notch]);
         var discreet = new WinForms.ToolStripMenuItem("Recolher quando ocioso", null, (_, _) => app.ToggleDiscreet());
-        var theme = new WinForms.ToolStripMenuItem("Tema");
-        var pet = new WinForms.ToolStripMenuItem("Mascote");
+        var theme = Submenu("Tema");
+        var pet = Submenu("Mascote");
         var startup = new WinForms.ToolStripMenuItem("Iniciar com o Windows", null, (_, _) => app.ToggleStartup());
         var copilot = new WinForms.ToolStripMenuItem("Conectar Copilot (VS Code)", null, (_, _) => app.ToggleCopilotHooks());
         var hooks = new WinForms.ToolStripMenuItem("Copiar hooks do Claude Code", null, (_, _) => app.CopyClaudeHooks());
         var phoneLink = new WinForms.ToolStripMenuItem("Aprovar pelo celular", null, (_, _) => app.TogglePhoneLink());
         var phonePair = new WinForms.ToolStripMenuItem("Parear celular (QR)…", null, (_, _) => app.ShowPhonePairing());
-        var phone = new WinForms.ToolStripMenuItem("Celular Android");
+        var phone = Submenu("Celular Android");
         phone.DropDownItems.AddRange([phoneLink, phonePair]);
-        var monitor = new WinForms.ToolStripMenuItem("Monitor");
+        var monitor = Submenu("Monitor");
         var notifications = new WinForms.ToolStripMenuItem("Notificações do Windows", null, (_, _) => app.ToggleNotifications());
         var lyrics = new WinForms.ToolStripMenuItem("Letra da música (LRCLIB)", null, (_, _) => app.ToggleLyrics());
         var clipboard = new WinForms.ToolStripMenuItem("O que foi copiado", null, (_, _) => app.ToggleClipboard());
         var lockKeys = new WinForms.ToolStripMenuItem("Caps Lock / Num Lock", null, (_, _) => app.ToggleLockKeys());
         var videos = new WinForms.ToolStripMenuItem("Vídeos (YouTube, Netflix…)", null, (_, _) => app.ToggleQuietVideos());
-        var shows = new WinForms.ToolStripMenuItem("Mostrar na ilha");
+        var shows = Submenu("Mostrar na ilha");
         shows.DropDownItems.AddRange([notifications, lyrics, clipboard, lockKeys, videos]);
         var settings = new WinForms.ToolStripMenuItem("Configurações…", null, (_, _) => app.ShowSettings()) { Font = new Font(WinForms.Control.DefaultFont, FontStyle.Bold) };
         var hide = new WinForms.ToolStripMenuItem("Esconder a ilha", null, (_, _) => app.ToggleHidden()) { ShortcutKeyDisplayString = Hotkeys.Keys(app.Settings, "hide") };
         var hideHour = new WinForms.ToolStripMenuItem("Esconder por 1 hora", null, (_, _) => app.HideFor(TimeSpan.FromHours(1)));
-        var outfit = new WinForms.ToolStripMenuItem("Roupinha do mascote");
+        var outfit = Submenu("Roupinha do mascote");
         var desktopPet = new WinForms.ToolStripMenuItem("Mascote na área de trabalho", null, (_, _) => app.ToggleDesktopPet());
         var recap = new WinForms.ToolStripMenuItem("Resumo da semana", null, (_, _) => app.ShowRecap());
         var update = new WinForms.ToolStripMenuItem("Procurar atualizações", null, (_, _) =>
@@ -50,7 +85,7 @@ sealed class TrayIcon : IDisposable
         });
         var exit = new WinForms.ToolStripMenuItem("Sair", null, (_, _) => app.Quit());
 
-        var menu = new WinForms.ContextMenuStrip();
+        var menu = new SafeMenu();
         var renderer = new IslandMenuRenderer(() => app.Settings.Theme);
         menu.Items.AddRange([settings, new WinForms.ToolStripSeparator(), hide, hideHour, new WinForms.ToolStripSeparator(), shape, theme, pet, outfit, desktopPet, discreet, monitor, shows, recap, startup, new WinForms.ToolStripSeparator(),
             copilot, hooks, phone, new WinForms.ToolStripSeparator(), update, install, exit]);

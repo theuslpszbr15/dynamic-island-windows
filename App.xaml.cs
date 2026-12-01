@@ -25,6 +25,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
+        // the tray menu is WinForms: its errors go to the log, not to .NET's "Continuar" dialog
+        System.Windows.Forms.Application.ThreadException += (_, args) => Log.Error("Tray menu", args.Exception);
         // Background failures (pipe, phone link, fire-and-forget tasks) used to vanish; now they leave a trace.
         TaskScheduler.UnobservedTaskException += (_, args) => { Log.Error("Background task", args.Exception); args.SetObserved(); };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
