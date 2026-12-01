@@ -24,6 +24,11 @@ public class SeasonsTests
     {
         Assert.Null(Seasons.For(new DateTime(2026, 11, 24)));
         Assert.Null(Seasons.For(new DateTime(2026, 10, 24)));
-        Assert.Equal(4, Seasons.For(new DateTime(2026, 12, 1))!.Rim.Length);
+        // Christmas is snow and a snowman, not a coloured rim; the other dates keep their rim
+        var christmas = Seasons.For(new DateTime(2026, 12, 1))!;
+        Assert.True(christmas.Snow);
+        Assert.Null(christmas.Rim);
+        Assert.Equal(4, Seasons.For(new DateTime(2026, 10, 31))!.Rim!.Length);
+        Assert.False(Seasons.For(new DateTime(2026, 12, 31))!.Snow);
     }
 }

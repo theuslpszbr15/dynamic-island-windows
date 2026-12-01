@@ -276,7 +276,9 @@ public sealed class JarvisBrain
                      "Para algo num horário que se repete ou num dia futuro ('todo dia às 18h me lembra', 'toda sexta às 9h abre o relatório') use agendar; " +
                      "lembrete é só para daqui a N minutos. Quando o usuário disser o nome de uma rotina dele (lista abaixo), faça os passos dela " +
                      "com as ferramentas, na ordem; para criar uma ('quando eu disser modo jogo, fecha o Chrome e abre a Steam') use criar_rotina. " +
-                     $"Data e hora atuais (use esta, nunca invente): {Now()}.";
+                     $"Data e hora atuais (use esta, nunca invente): {Now()}. " +
+                     "Nunca invente dados (clima, preços, horários, o que está num site): só diga o que uma ferramenta devolveu; " +
+                     "se ela falhou, diga que não conseguiu.";
         if (_facts.Count > 0)
             prompt += "\n\nMEMÓRIA PERMANENTE (preferências e fatos que o usuário pediu; siga SEMPRE, inclusive como chamar o usuário):\n" +
                       string.Join("\n", _facts.Select(f => "- " + f));
@@ -1198,13 +1200,14 @@ public sealed class JarvisBrain
         return $"Volume: {action}.";
     }
 
-    static async Task<string> Download(string url)
+    static async Task<string> Download(string url, TimeSpan? timeout = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd("Mozilla/5.0 DynamicIsland-Jarvis");
-        using var response = await Http.SendAsync(request);
+        using var limit = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(40));
+        using var response = await Http.SendAsync(request, limit.Token);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync();
+        return await response.Content.ReadAsStringAsync(limit.Token);
     }
 
     static async Task<string> SearchWikipedia(string query)
@@ -1223,7 +1226,18 @@ public sealed class JarvisBrain
 
     static async Task<string> Weather(string city)
     {
-        var json = JsonNode.Parse(await Download("https://wttr.in/" + Uri.EscapeDataString(city) + "?format=j1&lang=pt"))!;
+        try { return await WttrWeather(city); }
+        // wttr.in is often slow: Open-Meteo answers for a named city
+        catch (Exception ex) when (city.Trim().Length > 0 && ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or NullReferenceException)
+        {
+            Log.Warn("Jarvis clima", "wttr.in: " + ex.Message);
+            return await OpenMeteoWeather(city);
+        }
+    }
+
+    static async Task<string> WttrWeather(string city)
+    {
+        var json = JsonNode.Parse(await Download("https://wttr.in/" + Uri.EscapeDataString(city) + "?format=j1&lang=pt", TimeSpan.FromSeconds(12)))!;
         var now = json["current_condition"]![0]!;
         var description = (now["lang_pt"] ?? now["weatherDesc"])?[0]?["value"]?.ToString();
         var today = json["weather"]![0]!;
@@ -1232,6 +1246,40 @@ public sealed class JarvisBrain
                $"{description}, {now["temp_C"]}°C (sensação {now["FeelsLikeC"]}°C), umidade {now["humidity"]}%. " +
                $"Hoje: mín {today["mintempC"]}°C, máx {today["maxtempC"]}°C.";
     }
+
+    static async Task<string> OpenMeteoWeather(string city)
+    {
+        var places = JsonNode.Parse(await Download("https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name=" + Uri.EscapeDataString(city.Trim()),
+            TimeSpan.FromSeconds(12)));
+        if (places?["results"]?[0] is not JsonObject place) return $"Não achei a cidade \"{city}\".";
+        var lat = place["latitude"]!.GetValue<double>().ToString(CultureInfo.InvariantCulture);
+        var lon = place["longitude"]!.GetValue<double>().ToString(CultureInfo.InvariantCulture);
+        var json = JsonNode.Parse(await Download($"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto&forecast_days=1" +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code" +
+            "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max", TimeSpan.FromSeconds(12)))!;
+        var now = json["current"]!;
+        var day = json["daily"]!;
+        static int Round(JsonNode? n) => (int)Math.Round(n?.GetValue<double>() ?? 0);
+        return $"Em {place["name"]}: {WeatherCode(Round(now["weather_code"]))}, {Round(now["temperature_2m"])}°C " +
+               $"(sensação {Round(now["apparent_temperature"])}°C), umidade {Round(now["relative_humidity_2m"])}%. " +
+               $"Hoje: mín {Round(day["temperature_2m_min"]?[0])}°C, máx {Round(day["temperature_2m_max"]?[0])}°C, " +
+               $"chance de chuva {Round(day["precipitation_probability_max"]?[0])}%.";
+    }
+
+    /// <summary>Open-Meteo's WMO weather codes in words.</summary>
+    internal static string WeatherCode(int code) => code switch
+    {
+        0 => "céu limpo",
+        1 or 2 => "parcialmente nublado",
+        3 => "nublado",
+        45 or 48 => "neblina",
+        51 or 53 or 55 or 56 or 57 => "garoa",
+        61 or 63 or 66 or 80 or 81 => "chuva",
+        65 or 67 or 82 => "chuva forte",
+        71 or 73 or 75 or 77 or 85 or 86 => "neve",
+        95 or 96 or 99 => "tempestade",
+        _ => "tempo variável",
+    };
 
     static async Task<string> Quote(string codes)
     {
@@ -1286,7 +1334,8 @@ public sealed class JarvisBrain
             settings.Save();
             return "Cancelei o agendamento.";
         });
-        return "Agendado: " + Schedules.Describe(schedule) + ".";
+        return "Agendado: " + Schedules.Describe(schedule) + "." +
+               (schedule.Kind == "lembrar" ? " Na hora aparece na ilha, é falado em voz alta e chega como notificação no celular pareado." : "");
     }
 
     string CancelSchedule(string part)

@@ -44,6 +44,7 @@ public partial class IslandWindow : IJarvisHost
         {
             timer.Stop();
             ShowCard(null, "Lembrete", "Jarvis", text, seconds: 12, glyph: "\uEA8F");
+            _phone?.PublishNotification("Jarvis", "Lembrete", text);
             if (_settings.JarvisSpeak && Jarvis.CanSpeak) _ = Jarvis.SpeakAsync("Lembrete: " + text);
         };
         timer.Start();

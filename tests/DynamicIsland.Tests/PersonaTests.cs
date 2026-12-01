@@ -143,7 +143,7 @@ public class PersonaTests
             did.Add("ler em voz alta: " + (text ?? "(texto selecionado)"));
             return Task.FromResult(text == null && persona.Selection.Length == 0
                 ? "Não tem texto selecionado nessa janela. Selecione o texto e peça de novo."
-                : $"Lendo em voz alta ({(text ?? persona.Selection).Split(' ').Length} palavras). Responda só \"Lendo.\"");
+                : $"Lendo em voz alta no PC agora ({(text ?? persona.Selection).Split(' ').Length} palavras). Diga isso em uma frase curta e que é só pedir para parar.");
         }
         public string StopReadingAloud() { did.Add("parou a leitura"); return "Parei a leitura."; }
     }

@@ -63,7 +63,8 @@ public partial class IslandWindow
             if (string.IsNullOrWhiteSpace(text)) return "Não tem texto selecionado nessa janela. Selecione o texto e peça de novo.";
         }
         var words = ReadAloud(text);
-        return $"Lendo em voz alta ({words} palavras). Responda só \"Lendo.\"; para parar é só pedir para parar ou apertar {Hotkeys.Keys(_settings, "read")}.";
+        return $"Lendo em voz alta no PC agora ({words} palavras). Diga isso em uma frase curta e que é só pedir para parar " +
+               $"(ou apertar {Hotkeys.Keys(_settings, "read")}).";
     }
 
     /// <summary>The shortcut: reads the selection in the app in front; pressed again while reading, stops.</summary>

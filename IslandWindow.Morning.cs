@@ -32,6 +32,7 @@ public partial class IslandWindow
             else
             {
                 ShowCard(null, "Lembrete", "Jarvis", s.Text, seconds: 12, glyph: "\uEA8F");
+                _phone?.PublishNotification("Jarvis", "Lembrete", s.Text);
                 if (_settings.JarvisSpeak && Jarvis.CanSpeak) _ = Jarvis.SpeakAsync(s.Text);
             }
         }

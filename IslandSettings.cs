@@ -298,14 +298,15 @@ public sealed class IslandSettings
 /// <summary>The island's dress for a date, on the same days the mascot dresses up (see PetView.Resolve).</summary>
 public static class Seasons
 {
-    public sealed record Look(string Name, Color[] Rim);
+    /// <summary>A date's dress: a coloured rim, or (Christmas) snow falling inside the island with a snowman.</summary>
+    public sealed record Look(string Name, Color[]? Rim, bool Snow = false);
 
     static Color C(uint rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
     public static Look? For(DateTime date) => date switch
     {
         { Month: 12, Day: 31 } or { Month: 1, Day: 1 } => new("Ano-Novo", [C(0xFFD60A), C(0xFFFFFF), C(0xE5B94E), C(0xC7C7CC)]),
-        { Month: 12 } => new("Natal", [C(0xFF3B30), C(0xFFFFFF), C(0x30D158), C(0xFFD60A)]),
+        { Month: 12 } => new("Natal", null, Snow: true),
         { Month: 10, Day: >= 25 } => new("Halloween", [C(0xFF8A00), C(0x9B4DFF), C(0xFF5E00), C(0x7CFC00)]),
         { Month: 6 or 7 } => new("Festa junina", [C(0xFF3B30), C(0xFFD60A), C(0x0A84FF), C(0x30D158)]),
         _ => null,
