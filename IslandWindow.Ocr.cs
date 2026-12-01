@@ -74,7 +74,9 @@ public partial class IslandWindow
         var screen = WinForms.Screen.FromHandle(target).Bounds;
         var area = Drawing.Rectangle.Intersect(screen, Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
         if (area.Width < 20 || area.Height < 20) return null;
-        using var shot = ScreenOcr.Capture(area);
+        System.Drawing.Bitmap shot;
+        using (await HideFromCaptureAsync()) shot = ScreenOcr.Capture(area);
+        using var _ = shot;
         return await ScreenOcr.ReadAsync(shot);
     }
 }

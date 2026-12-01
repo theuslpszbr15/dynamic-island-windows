@@ -161,11 +161,10 @@ public partial class IslandWindow : IJarvisHost
         var folder = ScreenshotsFolder() ?? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         var path = System.IO.Path.Combine(folder, $"Jarvis {DateTime.Now:yyyy-MM-dd HHmmss}.png");
         _jarvisWindow?.Close();
-        // the island (with Jarvis's card) stays out of the picture
-        var hidden = _hwnd != IntPtr.Zero && Native.SetCloaked(_hwnd, true);
+        // the island (with Jarvis's card) and our other windows stay out of the picture
+        var hidden = await HideFromCaptureAsync();
         try
         {
-            await Task.Delay(120);
             var area = screen.Bounds;
             await Task.Run(() =>
             {
@@ -181,7 +180,7 @@ public partial class IslandWindow : IJarvisHost
             Log.Warn("Jarvis print", ex.Message);
             return null;
         }
-        finally { if (hidden) Native.SetCloaked(_hwnd, false); }
+        finally { hidden.Dispose(); }
         try
         {
             _ownImageUntil = DateTime.Now.AddSeconds(2);

@@ -147,7 +147,9 @@ public partial class IslandWindow
 
                 var front = Native.GetForegroundWindow();
                 var screen = WinForms.Screen.FromHandle(front != IntPtr.Zero ? front : _hwnd).Bounds;
-                using var shot = ScreenOcr.Capture(screen);
+                System.Drawing.Bitmap shot;
+                using (await HideFromCaptureAsync()) shot = ScreenOcr.Capture(screen);
+                using var _ = shot;
                 var print = ComputerUse.Thumbprint(shot);
                 if (lastPrint != null && done.Count > 0 && ComputerUse.Unchanged(lastPrint, print))
                 {

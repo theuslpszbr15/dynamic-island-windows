@@ -68,6 +68,9 @@ static class Native
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
 
+    /// <summary>Waits for the desktop to be composed again (a window just hidden or shown is really gone or there).</summary>
+    public static void Flush() => DwmFlush();
+
     /// <summary>Hides one of our own windows from the desktop composition (DWMWA_CLOAK); false if the system refuses.</summary>
     public static bool SetCloaked(IntPtr hwnd, bool cloaked)
     {
