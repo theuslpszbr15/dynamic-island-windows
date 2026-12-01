@@ -568,7 +568,7 @@ public partial class IslandWindow
         TransientEnded();
         _hiddenFullscreen = true;
         Root.Opacity = 0;
-        ShowGameHud(144, 63, 87, 41);
+        ShowGameHud(HudParts(144, 63, 87, 41, 28, TimeSpan.FromMinutes(47.5), "Blinding Lights"));
         await Shot("73-game-hud", Stage);
         GameHud.Visibility = Visibility.Collapsed;
         _hiddenFullscreen = false;

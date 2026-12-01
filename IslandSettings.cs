@@ -113,6 +113,8 @@ public sealed class IslandSettings
     public string JarvisMic { get; set; } = "";
     /// <summary>Jarvis says its answers with the Piper voice (when downloaded).</summary>
     public bool JarvisSpeak { get; set; } = true;
+    /// <summary>How Jarvis talks (Personalities: padrao, serio, zoeiro, formal, mae): tone and voice.</summary>
+    public string JarvisPersonality { get; set; } = "padrao";
     /// <summary>Colors of the voice glow while Jarvis listens, thinks or speaks (VoiceGlow.Variants) or "off".</summary>
     public string JarvisGlow { get; set; } = "colorful";
     /// <summary>How Jarvis calls the person (the Groq brain's prompt); empty = "o usuário".</summary>

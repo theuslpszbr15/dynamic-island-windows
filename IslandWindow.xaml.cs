@@ -189,6 +189,7 @@ public partial class IslandWindow : Window
         ApplyPlanUsage();
         ApplyGitHub();
         StartNetAndDownloads();
+        Jarvis.Personality = Personalities.For(_settings.JarvisPersonality);
         ApplyWakeWord();
         ApplyDiscord();
         await _media.StartAsync();

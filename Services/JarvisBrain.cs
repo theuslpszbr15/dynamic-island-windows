@@ -244,7 +244,8 @@ public sealed class JarvisBrain
                      "não repita a pergunta e não diga caminhos de arquivo nem links por extenso. " +
                      "Só faça ações que o usuário pediu: para uma pergunta (uma conta, um fato, uma explicação) apenas responda, sem abrir programas, " +
                      "sites nem mexer na música. Se o pedido for ambíguo e a ação mudar algo (pular música, apagar, fechar), pergunte antes. " +
-                     "Tom amigável com um toque leve de humor. Use as ferramentas para agir de verdade no PC e nunca diga que fez algo sem chamar a ferramenta. " +
+                     Personalities.For(_host.Settings.JarvisPersonality).Prompt + " " +
+                     "Use as ferramentas para agir de verdade no PC e nunca diga que fez algo sem chamar a ferramenta. " +
                      "Cada pedido de ação é novo: chame a ferramenta de novo mesmo que a conversa mostre que você já fez algo igual antes. " +
                      "Para informações atuais use buscar_web ou clima; preço de moeda (dólar, euro, bitcoin) é cotacao. " +
                      "Quando pedirem para pesquisar no Google ou no YouTube, abra a busca com abrir_site (não responda de cabeça). " +
@@ -757,6 +758,8 @@ public sealed class JarvisBrain
             new() { ["acao"] = Enum("tocar", "bateria") }, "acao"),
         Tool("lupa", "A Lupa do Windows, para quem não enxerga bem a tela: 'aumentar' deixa tudo maior (letra e imagens), 'diminuir' reduz, 'desligar' fecha.",
             new() { ["acao"] = Enum("aumentar", "diminuir", "desligar") }, "acao"),
+        Tool("mudar_jeito", "Muda o jeito de você falar (o tom e a voz) quando o usuário pedir: padrao, serio, zoeiro, formal ou mae (mãe preocupada).",
+            new() { ["jeito"] = Enum("padrao", "serio", "zoeiro", "formal", "mae") }, "jeito"),
         Tool("avisar_quando_terminar", "Avisa na ilha, em voz e no celular quando algo terminar: 'processo' = um programa que está rodando fechar " +
              "(render, build, instalação: alvo = nome do programa, ex. ffmpeg, node, Premiere); 'download' = os downloads em andamento " +
              "terminarem; 'arquivo' = um arquivo (caminho completo) parar de crescer; 'parar' = para de vigiar tudo.",
@@ -830,6 +833,7 @@ public sealed class JarvisBrain
                 "fechar_app" => OnHost(() => _host.CloseApp(S("nome"))),
                 "celular" => OnHost(() => _host.Phone(S("acao"))),
                 "lupa" => Magnifier(S("acao")),
+                "mudar_jeito" => OnHost(() => ChangePersonality(S("jeito"))),
                 "avisar_quando_terminar" => OnHost(() => _host.Watch(S("tipo"), S("alvo"), S("nome"))),
                 "achar_arquivo" => await Task.Run(() => FindFiles(S("busca"), S("tipo"), S("quando"), S("conteudo"))),
                 "editar_print" => await EditPicture(S("acao"), S("alvo"), S("texto"), S("caminho")),
@@ -1102,6 +1106,24 @@ public sealed class JarvisBrain
             return $"Apaguei a pasta {clean}.";
         });
         return $"Pasta criada: {path}";
+    }
+
+    string ChangePersonality(string wanted)
+    {
+        if (Personalities.Find(wanted) is not { } next) return $"Não conheço o jeito \"{wanted}\" (padrao, serio, zoeiro, formal ou mae).";
+        var settings = _host.Settings;
+        var before = Personalities.For(settings.JarvisPersonality);
+        settings.JarvisPersonality = next.Id;
+        settings.Save();
+        Jarvis.Personality = next;
+        Did($"mudou o jeito para {next.Name}", () =>
+        {
+            settings.JarvisPersonality = before.Id;
+            settings.Save();
+            Jarvis.Personality = before;
+            return $"Voltei ao jeito {before.Name}.";
+        });
+        return $"Pronto: agora falo no jeito {next.Name} ({next.Description}). Responda já nesse jeito, numa frase.";
     }
 
     string Sent(string path, string said)

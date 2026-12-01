@@ -591,12 +591,15 @@ public static class Jarvis
         {
             await RunAsync(exe, dir,
                 ["--model", "voice.onnx", "--output_file", name, "--espeak_data", espeak,
-                 "--length_scale", (1 / 0.95).ToString("0.00", CultureInfo.InvariantCulture), "--sentence_silence", "0.3"],
+                 "--length_scale", (1 / (0.95 * Personality.Rate)).ToString("0.00", CultureInfo.InvariantCulture), "--sentence_silence", "0.3"],
                 input: text.Length > 4000 ? text[..4000] : text, timeout: TimeSpan.FromMinutes(1), cancel: cancel);
             File.Move(Path.Combine(dir, name), wave, true);
         }
         finally { try { File.Delete(Path.Combine(dir, name)); } catch { } }
     }
+
+    /// <summary>The voice's speed and pitch follow how Jarvis talks (Configurações › Jarvis › Jeito).</summary>
+    public static Personality Personality { get; set; } = Personalities.All[0];
 
     /// <summary>The Piper voice is downloaded, or Windows has a Portuguese voice.</summary>
     public static bool CanSpeak => Folder(Engine.Voice) != null || WindowsVoice.Value != null;
@@ -616,6 +619,12 @@ public static class Jarvis
     {
         if (WindowsVoice.Value is not { } voice) return false;
         using var synth = new Windows.Media.SpeechSynthesis.SpeechSynthesizer { Voice = voice };
+        try
+        {
+            synth.Options.SpeakingRate = Personality.Rate;
+            synth.Options.AudioPitch = Personality.Pitch;
+        }
+        catch { } // older Windows without these options: the plain voice
         using var stream = await synth.SynthesizeTextToStreamAsync(text.Length > 4000 ? text[..4000] : text);
         await using var file = File.Create(wave);
         await stream.AsStreamForRead().CopyToAsync(file);

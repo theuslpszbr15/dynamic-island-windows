@@ -19,6 +19,7 @@ public partial class IslandWindow
     FpsCounter? _fps;
     double? _gpuTemp;
     int _hudTicks;
+    DateTime _gameStartedAt;
 
     bool GameActive => _game != null;
 
@@ -47,6 +48,7 @@ public partial class IslandWindow
     {
         Log.Warn("Game", "game mode on: " + System.IO.Path.GetFileName(_game?.Path));
         _hudTicks = 0;
+        _gameStartedAt = DateTime.Now;
         if (!_settings.GameHud) return;
         _gpu = new GpuStats();
         _fps = FpsCounter.Allowed ? FpsCounter.Start() : null;
@@ -99,27 +101,55 @@ public partial class IslandWindow
             GameHud.Visibility = Visibility.Collapsed;
             return;
         }
-        // the temperature changes slowly; reading it every 3 s is enough
-        if (_hudTicks++ % 3 == 0) _gpuTemp = GpuStats.Temperature();
-        ShowGameHud(_fps?.Read(game.Pid), _gpuTemp, _gpu?.Usage(), _monitor.CpuPercent());
+        // the temperature changes slowly; reading it every 3 s is enough (and the ping too)
+        if (_hudTicks++ % 3 == 0)
+        {
+            _gpuTemp = GpuStats.Temperature();
+            _ = _net?.PingNowAsync();
+        }
+        var song = _mediaSnap is { IsPlaying: true } media ? media.Title : null;
+        ShowGameHud(HudParts(_fps?.Read(game.Pid), _gpuTemp, _gpu?.Usage(), _monitor.CpuPercent(), _net?.PingMs, DateTime.Now - _gameStartedAt, song));
     }
 
-    /// <summary>The meter's line: "144 FPS · GPU 62° 48% · CPU 35%", each part only when known. Shown only while the
-    /// island itself is hidden over the game.</summary>
-    void ShowGameHud(double? fps, double? gpuTemp, double? gpuUse, double cpu)
+    internal enum HudLevel { Normal, Good, Warn, Bad, Quiet }
+
+    /// <summary>The meter's parts: "144 FPS · GPU 62° 48% · CPU 35% · 28 ms · 1:05:12 · ♫ Blinding Lights", each only when known.</summary>
+    internal static List<(string Value, string Label, HudLevel Level)> HudParts(double? fps, double? gpuTemp, double? gpuUse, double cpu,
+        long? pingMs, TimeSpan played, string? song)
+    {
+        var parts = new List<(string, string, HudLevel)>();
+        if (fps is { } f) parts.Add((Math.Round(f).ToString("0"), "FPS", f >= 55 ? HudLevel.Good : f >= 30 ? HudLevel.Warn : HudLevel.Bad));
+        var gpu = (gpuTemp is { } t ? $"{Math.Round(t):0}°" : "") + (gpuUse is { } u ? $"{(gpuTemp != null ? " " : "")}{Math.Round(u):0}%" : "");
+        if (gpu.Length > 0) parts.Add((gpu, "GPU", gpuTemp is >= 85 ? HudLevel.Bad : gpuTemp is >= 75 ? HudLevel.Warn : HudLevel.Normal));
+        parts.Add(($"{Math.Round(cpu):0}%", "CPU", HudLevel.Normal));
+        if (pingMs is { } p) parts.Add(($"{p}", "ms", p <= 60 ? HudLevel.Good : p <= 120 ? HudLevel.Warn : HudLevel.Bad));
+        if (played >= TimeSpan.FromMinutes(1))
+            parts.Add((played.TotalHours >= 1 ? $"{(int)played.TotalHours}:{played.Minutes:00}:{played.Seconds:00}" : $"{played.Minutes}:{played.Seconds:00}", "", HudLevel.Quiet));
+        if (!string.IsNullOrWhiteSpace(song))
+        {
+            song = song.Trim();
+            parts.Add(("♫ " + (song.Length > 26 ? song[..25] + "…" : song), "", HudLevel.Quiet));
+        }
+        return parts;
+    }
+
+    /// <summary>The meter's line, shown only while the island itself is hidden over the game.</summary>
+    void ShowGameHud(List<(string Value, string Label, HudLevel Level)> parts)
     {
         var text = GameHudText;
         text.Inlines.Clear();
-        void Part(string value, string label, Brush? color = null)
+        foreach (var (value, label, level) in parts)
         {
             if (text.Inlines.Count > 0) text.Inlines.Add(new Run("  ·  ") { Foreground = HudMuted });
-            text.Inlines.Add(new Run(value) { Foreground = color ?? text.Foreground });
+            text.Inlines.Add(new Run(value)
+            {
+                Foreground = level switch
+                {
+                    HudLevel.Good => HudGood, HudLevel.Warn => HudWarn, HudLevel.Bad => HudBad, HudLevel.Quiet => HudMuted, _ => text.Foreground,
+                },
+            });
             if (label.Length > 0) text.Inlines.Add(new Run(" " + label) { Foreground = HudMuted });
         }
-        if (fps is { } f) Part(Math.Round(f).ToString("0"), "FPS", f >= 55 ? HudGood : f >= 30 ? HudWarn : HudBad);
-        var gpu = (gpuTemp is { } t ? $"{Math.Round(t):0}°" : "") + (gpuUse is { } u ? $"{(gpuTemp != null ? " " : "")}{Math.Round(u):0}%" : "");
-        if (gpu.Length > 0) Part(gpu, "GPU", gpuTemp is >= 85 ? HudBad : gpuTemp is >= 75 ? HudWarn : null);
-        Part($"{Math.Round(cpu):0}%", "CPU");
         GameHud.Visibility = Vis(_hiddenFullscreen);
     }
 

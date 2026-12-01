@@ -47,6 +47,9 @@ public sealed class NetMonitor : IDisposable
 
     public void Stop() => _timer.Stop();
 
+    /// <summary>A ping right now (the game meter wants a fresher number than every 20 s).</summary>
+    public Task PingNowAsync() => CheckAsync();
+
     async Task CheckAsync()
     {
         if (_busy) return;
