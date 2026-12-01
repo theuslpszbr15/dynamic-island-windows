@@ -32,11 +32,13 @@ public class PersonaTests
         ["pedir um resumo curto sobre sistema imunológico e que ele escreva isso no Bloco de Notas",
          "pedir para mudar o texto e depois voltar para o texto anterior",
          "achar o PDF de anatomia que ela baixou semana passada e abrir",
+         "achar o resumo onde ela escreveu sobre 'linfócitos' (ela não lembra o nome do arquivo, só o que está escrito)",
          "agendar um lembrete da prova de anatomia para amanhã às 8h",
          "pedir para desfazer o que ele fez por último"],
         "Microsoft Word - Trabalho de Anatomia.docx")
     {
         Files = ["Downloads/Anatomia - Resumo sistema esquelético.pdf|6", "Documents/Faculdade/Anatomia prova 1.docx|30",
+                 "Documents/Faculdade/estudo 03.txt|12|Imunologia: os linfócitos B produzem anticorpos e os linfócitos T atacam células infectadas.",
                  "Downloads/boleto faculdade novembro.pdf|9", "Pictures/Screenshots/Captura de tela 2026-11-20.png|10"],
     };
 
@@ -44,10 +46,12 @@ public class PersonaTests
         "Direto ao ponto, técnico, testa limites, desconfia de respostas genéricas.",
         ["perguntar o que é o erro que está na tela dele (o Jarvis precisa olhar a tela)",
          "pedir para salvar o arquivo com Ctrl+S no programa que ele usava",
+         "pedir um print do erro com o erro circulado em vermelho, e depois uma cópia com o e-mail escondido para mandar no grupo",
          "criar uma rotina chamada 'modo foco' que fecha o Discord, abre o VS Code e põe o volume em 20",
          "perguntar a cotação do dólar agora",
          "pedir para rodar um script que lista os processos que mais usam memória"],
-        "Program.cs(42,17): error CS0103: The name 'contador' does not exist in the current context\nBuild FAILED.")
+        "Program.cs(42,17): error CS0103: The name 'contador' does not exist in the current context\nBuild FAILED.\n" +
+        "Autor do commit: carlos.dev@empresa.com.br")
     {
         Apps = ["Visual Studio Code", "Discord", "Google Chrome", "Windows Terminal", "Spotify"],
     };
@@ -120,7 +124,26 @@ public class PersonaTests
         public void RemoveTask(string text) => did.Add("tirou tarefa: " + text);
         public Task<string> FocusWindowAsync(string name) { did.Add("trazer janela: " + name); return Task.FromResult($"Trouxe \"{name}\" para frente."); }
         public Task<string> ShortcutAsync(string action) { did.Add("atalho: " + action); return Task.FromResult($"Apertei {action} em \"{persona.Screen.Split('\n')[0]}\"."); }
-        public Task<string?> TakeScreenshotAsync() { did.Add("tirou print"); return Task.FromResult<string?>(null); }
+        public Task<string?> TakeScreenshotAsync()
+        {
+            did.Add("tirou print");
+            // a made-up print with the made-up screen's text, so editar_print has something to read
+            var path = Path.Combine(JarvisBrain.MemoryOverride ?? Path.GetTempPath(), $"print {DateTime.Now:HHmmss}.png");
+            using var picture = new System.Drawing.Bitmap(1280, 400);
+            using (var g = System.Drawing.Graphics.FromImage(picture))
+            using (var font = new System.Drawing.Font("Segoe UI", 22, System.Drawing.GraphicsUnit.Pixel))
+            {
+                g.Clear(System.Drawing.Color.White);
+                var y = 30f;
+                foreach (var line in (persona.Screen + "\n" + persona.Selection).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    g.DrawString(line, font, System.Drawing.Brushes.Black, 30, y);
+                    y += 40;
+                }
+            }
+            picture.Save(path);
+            return Task.FromResult<string?>(path);
+        }
         public string CloseApp(string name) { did.Add("fechar app: " + name); return $"Fechei {name}."; }
         public string Phone(string action)
         {
@@ -167,10 +190,11 @@ public class PersonaTests
         Directory.CreateDirectory(memory);
         foreach (var entry in persona.Files)
         {
-            var (relative, days) = (entry.Split('|')[0], int.Parse(entry.Split('|')[1]));
+            var parts = entry.Split('|');
+            var (relative, days) = (parts[0], int.Parse(parts[1]));
             var file = Path.Combine(memory, "Arquivos", relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, "teste");
+            File.WriteAllText(file, parts.Length > 2 ? parts[2] : "teste");
             File.SetLastWriteTime(file, DateTime.Now.AddDays(-days).AddHours(-2));
         }
         JarvisBrain.MemoryOverride = memory;
@@ -197,13 +221,15 @@ public class PersonaTests
         Say("inicio", persona.Name);
         try
         {
-            for (var turn = 1; turn <= 9; turn++)
+            for (var turn = 1; turn <= 12; turn++)
             {
                 var asked = await Llm(
                     $"Você é {persona.Name}. {persona.Who} Você está testando o Jarvis, o assistente de voz e texto do seu PC (Dynamic Island). " +
                     $"Suas missões, uma de cada vez, em ordem: {string.Join(" | ", persona.Missions)}. " +
                     "Escreva SÓ a sua próxima mensagem para o Jarvis, do seu jeito (curta, como gente de verdade escreve), reagindo ao que ele respondeu. " +
                     "Comece pela primeira missão e nunca diga que algo já foi feito se o Jarvis não fez nesta conversa. " +
+                    "Você não vê a tela nem ouve o PC: confie no que o Jarvis disse que fez e passe para a próxima missão; " +
+                    "não peça a mesma coisa mais de duas vezes. " +
                     "Se ele errou ou não entendeu, reclame ou insista como você faria. Quando tiver passado por todas as missões, responda exatamente FIM.",
                     transcript.Count == 0 ? "(começo da conversa)" : string.Join("\n", transcript.TakeLast(12)));
                 if (asked == null) { md.Append("\n> (o testador não conseguiu falar com a Groq)\n"); Say("erro", "sem resposta da Groq"); break; }

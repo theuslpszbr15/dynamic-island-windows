@@ -261,7 +261,9 @@ public sealed class JarvisBrain
                      "Se um programa não for achado, diga isso em uma frase e ofereça abrir o site dele; não tente scripts para abrir programas. " +
                      "Para aumentar a letra ou o zoom da tela use lupa. " +
                      "Para \"me avisa quando acabar/terminar\" (render, build, instalação, download) use avisar_quando_terminar. " +
-                     "Para \"acha/cadê aquele arquivo\" use achar_arquivo e depois abrir_arquivo com o caminho que ele devolveu. " +
+                     "Para \"acha/cadê aquele arquivo\" use achar_arquivo (com 'conteudo' quando a pessoa lembra do que está escrito dentro) " +
+                     "e depois abrir_arquivo com o caminho que ele devolveu. " +
+                     "Para \"circula/marca/recorta/esconde/escreve no print\" use editar_print. " +
                      "Para \"lê isso pra mim\" use ler_em_voz_alta (sem texto lê o que está selecionado). " +
                      "Para desfazer o que você mesmo fez (texto escrito, pasta criada, tarefa, lembrança, anotação) chame desfazer. " +
                      "Ctrl+Z, Ctrl+S e outros atalhos dentro de um programa: atalho. Trazer uma janela aberta para frente: trazer_janela. " +
@@ -761,13 +763,20 @@ public sealed class JarvisBrain
             new() { ["tipo"] = Enum("processo", "download", "arquivo", "parar"), ["alvo"] = Str(), ["nome"] = Str("como chamar no aviso, ex. 'o render do vídeo'") },
             "tipo"),
         Tool("achar_arquivo", "Procura arquivos nas pastas do usuário (Área de Trabalho, Documentos, Downloads, Imagens, Vídeos, Músicas, OneDrive) " +
-             "pelo nome, tipo e quando foi salvo. Devolve os caminhos; use abrir_arquivo para abrir. Só olha o nome, não o conteúdo.",
+             "pelo nome, tipo, quando foi salvo e/ou pelo que está escrito dentro ('conteudo': PDF, Word, Excel, textos, pelo índice do Windows). " +
+             "Devolve os caminhos; use abrir_arquivo para abrir.",
             new()
             {
                 ["busca"] = Str("palavras do nome, ex. 'anatomia', 'contrato aluguel'"),
+                ["conteudo"] = Str("palavras que estão escritas dentro do arquivo, ex. 'férias 2026', 'cláusula multa'"),
                 ["tipo"] = Str("pdf, documento, planilha, apresentacao, imagem, video, audio, compactado, instalador ou uma extensão (docx)"),
                 ["quando"] = Str("hoje, ontem, esta semana, semana passada, este mês, mês passado, últimos N dias, ano passado"),
             }),
+        Tool("editar_print", "Edita uma imagem pelo que está escrito nela (sem 'caminho': o último print/imagem desta conversa) e manda a cópia " +
+             "editada no Chat (a original fica igual): 'marcar' circula em vermelho o texto 'alvo'; 'recortar' corta em volta dele; " +
+             "'esconder' cobre o texto 'alvo' (ou todo email, cpf, telefone ou cartao) para ninguém ler; 'escrever' põe 'texto' numa faixa embaixo.",
+            new() { ["acao"] = Enum("marcar", "recortar", "esconder", "escrever"), ["alvo"] = Str(), ["texto"] = Str(), ["caminho"] = Str() },
+            "acao"),
         Tool("ler_em_voz_alta", "Lê um texto em voz alta. Sem 'texto', lê o que está selecionado na janela que o usuário estava usando. " +
              "'parar' = true para a leitura.",
             new() { ["texto"] = Str(), ["parar"] = new JsonObject { ["type"] = "boolean" } }),
@@ -822,7 +831,8 @@ public sealed class JarvisBrain
                 "celular" => OnHost(() => _host.Phone(S("acao"))),
                 "lupa" => Magnifier(S("acao")),
                 "avisar_quando_terminar" => OnHost(() => _host.Watch(S("tipo"), S("alvo"), S("nome"))),
-                "achar_arquivo" => await Task.Run(() => FindFiles(S("busca"), S("tipo"), S("quando"))),
+                "achar_arquivo" => await Task.Run(() => FindFiles(S("busca"), S("tipo"), S("quando"), S("conteudo"))),
+                "editar_print" => await EditPicture(S("acao"), S("alvo"), S("texto"), S("caminho")),
                 "ler_em_voz_alta" => a["parar"]?.ToString() is "true" or "True"
                     ? OnHost(() => _host.StopReadingAloud())
                     : await _host.ReadAloudAsync(S("texto") is { Length: > 0 } t ? t : null),
@@ -951,11 +961,26 @@ public sealed class JarvisBrain
     /// <summary>Tests and tester agents look in a made-up folder instead of the person's.</summary>
     static IReadOnlyList<string> FindRoots => DryRun && MemoryOverride != null ? [Path.Combine(MemoryOverride, "Arquivos")] : FileFinder.DefaultRoots();
 
-    static string FindFiles(string query, string kind, string when)
+    static string FindFiles(string query, string kind, string when, string content = "")
     {
-        if (query.Trim().Length == 0 && kind.Trim().Length == 0 && when.Trim().Length == 0) return "Diga parte do nome, o tipo ou quando foi salvo.";
+        if (query.Trim().Length == 0 && kind.Trim().Length == 0 && when.Trim().Length == 0 && content.Trim().Length == 0)
+            return "Diga parte do nome, o que está escrito dentro, o tipo ou quando foi salvo.";
         if (kind.Trim().Length > 0 && FileFinder.KindExtensions(kind) == null) return $"Não conheço o tipo \"{kind}\".";
         if (FileFinder.Period(when, DateTime.Now) is not { } period) return $"Não entendi o período \"{when}\" (ex.: ontem, semana passada, últimos 10 dias).";
+        var pt = CultureInfo.GetCultureInfo("pt-BR");
+        string List(List<FileFinder.Hit> found) => string.Join("\n", found.Select((h, i) =>
+            $"{i + 1}. {Path.GetFileName(h.Path)} — {h.Modified.ToString("dd/MM/yyyy HH:mm", pt)}, {Watchers.Size(h.Bytes)} — {h.Path}"));
+        if (content.Trim().Length > 0)
+        {
+            // the index isn't asked in tests: their files are made up
+            var inside = ContentSearch.Find(FindRoots, content, query, kind, period.From, period.To, useIndex: !DryRun);
+            // what is written inside is what the person remembers: a guessed name, kind or period mustn't hide the file
+            if (inside.Count == 0 && (query.Trim().Length > 0 || when.Trim().Length > 0 || kind.Trim().Length > 0))
+                inside = ContentSearch.Find(FindRoots, content, null, null, null, null, useIndex: !DryRun);
+            return inside.Count == 0
+                ? $"Não achei nenhum arquivo com \"{content.Trim()}\" escrito dentro (olhei o índice do Windows e os textos e documentos Word)."
+                : $"Achei {inside.Count} com \"{content.Trim()}\" dentro (o mais provável primeiro):\n" + List(inside);
+        }
         var hits = FileFinder.Find(FindRoots, query, kind, period.From, period.To);
         var note = "";
         // people misremember when and what kind it was: the name matters most
@@ -971,9 +996,7 @@ public sealed class JarvisBrain
         }
         if (hits.Count == 0)
             return "Não achei nenhum arquivo assim nas pastas do usuário; tente outra palavra do nome.";
-        var pt = CultureInfo.GetCultureInfo("pt-BR");
-        return note + $"Achei {hits.Count} (o mais provável primeiro):\n" + string.Join("\n", hits.Select((h, i) =>
-            $"{i + 1}. {Path.GetFileName(h.Path)} — {h.Modified.ToString("dd/MM/yyyy HH:mm", pt)}, {Watchers.Size(h.Bytes)} — {h.Path}"));
+        return note + $"Achei {hits.Count} (o mais provável primeiro):\n" + List(hits);
     }
 
     static string OpenFile(string path)
@@ -1084,7 +1107,22 @@ public sealed class JarvisBrain
     string Sent(string path, string said)
     {
         _sent.Add(path);
+        if (SentFiles.IsPicture(path)) _lastPicture = path;
         return said;
+    }
+
+    // the picture "circula o erro" means: the last print or image of this conversation
+    string? _lastPicture;
+
+    async Task<string> EditPicture(string action, string target, string caption, string path)
+    {
+        var source = path.Trim().Length > 0 ? InsideHome(path) : _lastPicture;
+        if (source == null) return "Não tem imagem nesta conversa: tire um print (tirar_print) ou diga o caminho.";
+        if (!File.Exists(source) || !SentFiles.IsPicture(source)) return $"Não achei a imagem {source}.";
+        var (edited, message) = await PrintEditor.EditAsync(source, action, target, caption);
+        if (edited == null) return message;
+        Did($"editou a imagem ({action})", () => Recycle(edited));
+        return Sent(edited, message + " A cópia editada está no Chat; não diga o caminho.");
     }
 
     /// <summary>A path the model gave, only if it stays inside the user's folder, also after junctions and links.</summary>
