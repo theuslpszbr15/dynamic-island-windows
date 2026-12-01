@@ -887,6 +887,14 @@ public sealed class JarvisBrain
 
     static string OpenApp(string name)
     {
+        // a tester robot's made-up PC has its own apps
+        if (DryRun && DryRunApps is { } apps)
+        {
+            var wanted = Regex.Replace(name.ToLowerInvariant(), @"\.exe$", "").Trim();
+            return apps.FirstOrDefault(a => a.Contains(wanted, StringComparison.OrdinalIgnoreCase) || wanted.Contains(a.ToLowerInvariant())) is { } fake
+                ? $"Abri {fake}."
+                : $"Não achei \"{name}\" instalado neste PC. Não tente script: diga isso ao usuário e ofereça abrir o site oficial com abrir_site.";
+        }
         if (Jarvis.FindApp(name) is not { } app)
             return $"Não achei \"{name}\" instalado neste PC. Não tente script: diga isso ao usuário e ofereça abrir o site oficial com abrir_site.";
         if (!DryRun) Process.Start(new ProcessStartInfo(app.Target) { UseShellExecute = true });
@@ -992,6 +1000,8 @@ public sealed class JarvisBrain
     /// <summary>Tests and tester agents: the tools answer as usual but nothing opens on the PC, no key is pressed, and files
     /// go to <see cref="MemoryOverride"/> instead of Documents and the Desktop.</summary>
     internal static bool DryRun;
+    /// <summary>Tester robots: the apps installed on their made-up PC (null: the real Start menu).</summary>
+    internal static IReadOnlyList<string>? DryRunApps;
 
     /// <summary>Tester agents: (tool, arguments, result) for each tool Jarvis calls.</summary>
     internal Action<string, string, string>? ToolCalled;

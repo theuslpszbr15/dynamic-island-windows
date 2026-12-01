@@ -118,9 +118,8 @@ public partial class IslandWindow
 
     void ApplyAurora()
     {
-        ApplySnow();
         var season = Season;
-        var on = (_settings.AuroraLook || season?.Rim != null) && !_hiddenFullscreen;
+        var on = (_settings.AuroraLook || season != null) && !_hiddenFullscreen;
         AuroraRim.Visibility = Vis(on);
         var colors = season?.Rim ?? AuroraColors;
         if (AuroraRim.BorderBrush is LinearGradientBrush { IsFrozen: false } rim)

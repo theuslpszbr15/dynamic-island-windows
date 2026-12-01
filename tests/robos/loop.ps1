@@ -36,6 +36,10 @@ for ($tentativa = 1; $tentativa -le 3; $tentativa++) {
     Get-ChildItem (Join-Path $raiz 'obj') -Filter '*_wpftmp*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     Start-Sleep 5
 }
+if ($LASTEXITCODE -ne 0) {
+    $erros = $compilacao -split "`n" | Where-Object { $_ -match ' error ' } | Select-Object -First 3 | ForEach-Object { $_.Trim() }
+    $problemas.Add("PC: a compilacao falhou: " + ($erros -join ' | '))
+}
 $saida = $compilacao + (& dotnet test $projeto --no-build -nologo 2>&1 | Out-String)
 $resumoPc = ($saida -split "`n" | Where-Object { $_ -match 'Aprovado!|Com falha!|Passed!|Failed!' } | Select-Object -Last 1)
 Write-Host $resumoPc

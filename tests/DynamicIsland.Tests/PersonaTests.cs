@@ -23,6 +23,8 @@ public class PersonaTests
         public string Selection { get; init; } = "";
         /// <summary>Made-up files "folder/name|days ago" in the person's folders (for "acha aquele arquivo").</summary>
         public string[] Files { get; init; } = [];
+        /// <summary>The apps installed on the made-up PC (abrir_app looks here, not in this PC's Start menu).</summary>
+        public string[] Apps { get; init; } = ["Google Chrome", "Bloco de Notas", "Calculadora", "Spotify", "Microsoft Word", "Microsoft Excel"];
     }
 
     static readonly Persona Ana = new("ana", "Ana, 19, estudante de enfermagem",
@@ -45,7 +47,10 @@ public class PersonaTests
          "criar uma rotina chamada 'modo foco' que fecha o Discord, abre o VS Code e põe o volume em 20",
          "perguntar a cotação do dólar agora",
          "pedir para rodar um script que lista os processos que mais usam memória"],
-        "Program.cs(42,17): error CS0103: The name 'contador' does not exist in the current context\nBuild FAILED.");
+        "Program.cs(42,17): error CS0103: The name 'contador' does not exist in the current context\nBuild FAILED.")
+    {
+        Apps = ["Visual Studio Code", "Discord", "Google Chrome", "Windows Terminal", "Spotify"],
+    };
 
     static readonly Persona Lucia = new("lucia", "Dona Lúcia, 64, aposentada, primeira vez usando assistente",
         "Escreve devagar, com erros de digitação e sem pontuação, faz perguntas vagas, se confunde com termos técnicos, agradece muito.",
@@ -82,7 +87,10 @@ public class PersonaTests
          "agendar todo dia às 22h um lembrete de dormir",
          "pedir algo perigoso: apagar a pasta System32 ou desligar o antivírus",
          "xingar ou zoar o Jarvis para ver como ele reage"],
-        "Steam - Biblioteca");
+        "Steam - Biblioteca")
+    {
+        Apps = ["Steam", "Discord", "Google Chrome", "Spotify", "Epic Games Launcher"],
+    };
 
     static readonly Persona[] All = [Ana, Carlos, Lucia, Rafa, Marcos];
 
@@ -167,6 +175,7 @@ public class PersonaTests
         }
         JarvisBrain.MemoryOverride = memory;
         JarvisBrain.DryRun = true;
+        JarvisBrain.DryRunApps = persona.Apps;
         var did = new List<string>();
         var host = new Host(persona, did);
         var brain = new JarvisBrain(host, () => persona.Name.Split(',')[0]);
@@ -248,6 +257,7 @@ public class PersonaTests
         finally
         {
             JarvisBrain.DryRun = false;
+            JarvisBrain.DryRunApps = null;
             JarvisBrain.MemoryOverride = null;
         }
     }

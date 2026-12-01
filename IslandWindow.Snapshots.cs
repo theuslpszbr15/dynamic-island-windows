@@ -182,14 +182,6 @@ public partial class IslandWindow
         SetExpanded(false);
         _settings.AuroraLook = false;
         ApplyShape();
-        _snowForced = true;
-        ApplyAurora();
-        await Shot("71-natal-compact");
-        SetExpanded(true, PageMedia);
-        await Shot("71-natal");
-        SetExpanded(false);
-        _snowForced = false;
-        ApplyAurora();
 
         _settings.Theme = IslandThemes.Default;
         _mediaSnap = null;

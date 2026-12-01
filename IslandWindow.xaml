@@ -320,9 +320,6 @@
                     </Border.Background>
                 </Border>
 
-                <!-- Christmas: snow falling inside the island and a snowman (IslandWindow.Snow.cs) -->
-                <Canvas x:Name="SnowLayer" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True" />
-
                 <Grid x:Name="IslandContent">
 
                     <!-- Activity hint inside the slim idle handle -->
