@@ -17,7 +17,7 @@ public partial class IslandWindow
         if (!JarvisBrain.HasKey)
         {
             ShowInfo("\uF2B7", "Tradução: falta a chave da Groq", "Configurar", glyphColor: JarvisColor,
-                action: () => ((App)Application.Current).ShowSettings("jarvis"), seconds: 6);
+                action: () => ((App)Application.Current).ShowSettings("jarvis"), seconds: 6, asked: true);
             return;
         }
         _translating = true;
@@ -25,14 +25,14 @@ public partial class IslandWindow
         {
             if (await TextPaster.CopySelectionAsync() is not { } selected)
             {
-                ShowInfo("\uF2B7", "Selecione um texto para traduzir", "", glyphColor: JarvisColor, seconds: 2.5);
+                ShowInfo("\uF2B7", "Selecione um texto para traduzir", "", glyphColor: JarvisColor, seconds: 2.5, asked: true);
                 return;
             }
-            ShowInfo("\uF2B7", "Traduzindo…", Preview(selected), glyphColor: JarvisColor, seconds: 30);
+            ShowInfo("\uF2B7", "Traduzindo…", Preview(selected), glyphColor: JarvisColor, seconds: 30, asked: true);
             _translationSource = selected;
             if (await Translator.TranslateAsync(selected, _settings.TranslateTo) is not { } translation)
             {
-                ShowInfo("\uF2B7", "Não consegui traduzir agora", "tente de novo", glyphColor: Meter.Red, seconds: 3);
+                ShowInfo("\uF2B7", "Não consegui traduzir agora", "tente de novo", glyphColor: Meter.Red, seconds: 3, asked: true);
                 return;
             }
             ShowTranslation(translation);
@@ -50,7 +50,7 @@ public partial class IslandWindow
         TranslateText.Text = translation.Text;
         if (_expanded) SetExpanded(false);
         // long enough to read it: about 15 characters a second
-        ShowTransient(Transient.Translation, Math.Clamp(6 + translation.Text.Length / 15.0, 8, 40));
+        ShowTransient(Transient.Translation, Math.Clamp(6 + translation.Text.Length / 15.0, 8, 40), asked: true);
     }
 
     /// <summary>The panel grows with the text, up to five lines.</summary>

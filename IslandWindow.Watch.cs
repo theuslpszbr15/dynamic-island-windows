@@ -84,7 +84,7 @@ public partial class IslandWindow
         }
         if (await TextPaster.CopySelectionAsync() is not { Length: > 0 } selected)
         {
-            ShowInfo("\uE767", "Selecione um texto para ouvir", "", glyphColor: JarvisColor, seconds: 2.5);
+            ShowInfo("\uE767", "Selecione um texto para ouvir", "", glyphColor: JarvisColor, seconds: 2.5, asked: true);
             return;
         }
         ReadAloud(selected);

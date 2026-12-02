@@ -228,8 +228,8 @@ public partial class IslandWindow
             return;
         }
         if (HoldForGame(n)) return;
-        ShowCard(n.Logo, n.Title, n.App, n.Body, seconds: claude ? 15 : 5, important: claude);
-        _notifyAction = claude ? () => OpenApp(n.AppId) : null;
+        if (ShowCard(n.Logo, n.Title, n.App, n.Body, seconds: claude ? 15 : 5, important: claude))
+            _notifyAction = claude ? () => OpenApp(n.AppId) : null;
         // the same notification on the paired phone (what the island shows, so the same filter)
         if (_settings.PhoneNotifications && !_demo && _phone?.Running == true && _phone.ConnectedPhones > 0)
             _phone.PublishNotification(n.App, n.Title, n.Body);
@@ -245,9 +245,11 @@ public partial class IslandWindow
     }
 
     /// <summary>The notification card: an app icon (or a round profile picture), a title, who sent it and a line of text.</summary>
-    void ShowCard(ImageSource? image, string title, string app, string body, bool round = false, double seconds = 5,
-        bool important = false, string glyph = "\uEA8F")
+    /// <returns>False when it was dropped for something more urgent (or asked for) already on show.</returns>
+    bool ShowCard(ImageSource? image, string title, string app, string body, bool round = false, double seconds = 5,
+        bool important = false, string glyph = "\uEA8F", bool asked = false)
     {
+        if (TransientBlocked(Transient.Notification, asked)) return false;
         NotifyGlyph.Text = glyph;
         NotifyLogo.Background = image != null
             ? new ImageBrush(image) { Stretch = Stretch.UniformToFill }
@@ -258,7 +260,8 @@ public partial class IslandWindow
         NotifyApp.Text = app;
         NotifyBody.Text = body;
         _notifyAction = null;
-        ShowTransient(Transient.Notification, seconds, important);
+        ShowTransient(Transient.Notification, seconds, important, asked);
+        return true;
     }
 
     // ───────────────────────── microphone / camera ─────────────────────────

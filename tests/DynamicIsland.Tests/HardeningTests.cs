@@ -20,6 +20,23 @@ public class HardeningTests
     }
 
     [Fact]
+    public void WhatThePersonAskedForShowsOverAlertsAndStays()
+    {
+        const IslandWindow.Transient translation = IslandWindow.Transient.Translation, alert = IslandWindow.Transient.AgentAlert;
+        // "Copilot precisa de você" on show: the translation still comes up
+        Assert.False(IslandWindow.TransientBlocks(alert, false, translation, asked: true));
+        // the translation on show: a new alert, a notification or an info pill don't cover it
+        Assert.True(IslandWindow.TransientBlocks(translation, true, alert, asked: false));
+        Assert.True(IslandWindow.TransientBlocks(translation, true, IslandWindow.Transient.Notification, asked: false));
+        Assert.True(IslandWindow.TransientBlocks(translation, true, IslandWindow.Transient.Info, asked: false));
+        // a permission request still does
+        Assert.False(IslandWindow.TransientBlocks(translation, true, IslandWindow.Transient.Approval, asked: false));
+        // the old order between automatic ones stays
+        Assert.True(IslandWindow.TransientBlocks(alert, false, IslandWindow.Transient.Volume, asked: false));
+        Assert.False(IslandWindow.TransientBlocks(IslandWindow.Transient.Volume, false, alert, asked: false));
+    }
+
+    [Fact]
     public void OnlyTheNewestCrashDumpsAreKeptAndNewOnesAreReported()
     {
         var folder = Path.Combine(Path.GetTempPath(), "di-crash-" + Guid.NewGuid().ToString("N")[..8]);

@@ -32,7 +32,7 @@ public partial class IslandWindow
             }
             if (text.Length == 0)
             {
-                ShowInfo("\uE8C8", "N\u00e3o achei texto a\u00ed", "", glyphColor: JarvisColor, seconds: 2.5);
+                ShowInfo("\uE8C8", "N\u00e3o achei texto a\u00ed", "", glyphColor: JarvisColor, seconds: 2.5, asked: true);
                 return;
             }
             ShowOcrText(text, "Texto copiado da tela");
@@ -48,7 +48,7 @@ public partial class IslandWindow
     void ShowOcrText(string text, string title)
     {
         try { Clipboard.SetText(text); } catch { }
-        ShowCard(null, title, "OCR", "Clique para o Jarvis explicar: " + Preview(text), seconds: 6, glyph: "\uE8C8");
+        ShowCard(null, title, "OCR", "Clique para o Jarvis explicar: " + Preview(text), seconds: 6, glyph: "\uE8C8", asked: true);
         if (JarvisBrain.HasKey || Jarvis.Folder(Jarvis.Engine.Ai) != null)
             _notifyAction = () =>
             {

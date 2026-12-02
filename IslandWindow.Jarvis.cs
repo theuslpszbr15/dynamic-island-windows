@@ -589,7 +589,7 @@ public partial class IslandWindow : IJarvisHost
         if (reply.ActionUrl is { } url && Jarvis.SafeLink(url))
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
         if (!JarvisOnScreen && !fromChat)
-            ShowCard(null, "Jarvis", "", reply.Text, seconds: Math.Clamp(3 + reply.Text.Length / 18.0, 5, 14), glyph: "\uE99A");
+            ShowCard(null, "Jarvis", "", reply.Text, seconds: Math.Clamp(3 + reply.Text.Length / 18.0, 5, 14), glyph: "\uE99A", asked: true);
 
         if (speak)
         {

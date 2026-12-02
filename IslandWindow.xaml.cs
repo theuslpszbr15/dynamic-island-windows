@@ -18,7 +18,7 @@ namespace DynamicIsland;
 
 public partial class IslandWindow : Window
 {
-    enum Transient { None, Volume, Battery, NowPlaying, AgentAlert, Notification, Privacy, Approval, Info, Translation, Action }
+    internal enum Transient { None, Volume, Battery, NowPlaying, AgentAlert, Notification, Privacy, Approval, Info, Translation, Action }
     enum CompactKind { Clock, Media, Timer, Agent, Download }
 
     const int PageMedia = 0, PageSystem = 1, PageFiles = 2, PageAgents = 3, PageTimer = 4, PageCalendar = 5, PagePending = 6, PageTasks = 7, PageJarvis = 8, PageClipboard = 9;
@@ -535,19 +535,36 @@ public partial class IslandWindow : Window
         _transientTimer.Stop();
         var was = _transient;
         _transient = Transient.None;
+        _transientAsked = false;
         if (was == Transient.Approval) ShowApproval(); // the next one still waiting, if any
         if (_transient == Transient.None) Retarget();
     }
 
+    /// <summary>Something the person just asked for (a translation, text read from the screen) is on show: only a
+    /// permission request may cover it.</summary>
+    bool _transientAsked;
+
+    /// <summary>Whether <paramref name="kind"/> would be dropped for what is on show now.</summary>
+    bool TransientBlocked(Transient kind, bool asked) => TransientBlocks(_transient, _transientAsked, kind, asked);
+
+    internal static bool TransientBlocks(Transient showing, bool showingAsked, Transient kind, bool asked)
+    {
+        if (asked || showing == Transient.None) return false;
+        if (showingAsked) return kind != Transient.Approval;
+        return showing != kind && Priority(kind) < Priority(showing);
+    }
+
     /// <param name="important">Shows even over a full-screen app (see <see cref="FullscreenMode.Alerts"/>): permission
     /// requests always are; agents waiting, the timer, the Claude app and someone joining the call pass true.</param>
-    void ShowTransient(Transient kind, double seconds, bool important = false)
+    /// <param name="asked">The answer to something the person just did: shows over any alert, and stays.</param>
+    void ShowTransient(Transient kind, double seconds, bool important = false, bool asked = false)
     {
         if (_ready && _hiddenFullscreen && (important || kind == Transient.Approval)) TryPeek(alert: true);
         if (!_ready || _expanded || _hiddenFullscreen) return;
-        if (_transient != Transient.None && _transient != kind && Priority(kind) < Priority(_transient)) return;
+        if (TransientBlocked(kind, asked)) return;
         Touch();
         _transient = kind;
+        _transientAsked = asked;
         _transientTimer.Stop();
         _transientTimer.Interval = TimeSpan.FromSeconds(seconds);
         _transientTimer.Start();

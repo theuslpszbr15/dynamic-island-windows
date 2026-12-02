@@ -192,10 +192,10 @@ public partial class IslandWindow
         if (translate && !JarvisBrain.HasKey)
         {
             ShowInfo("\uF2B7", "Tradução: falta a chave da Groq", "Configurar", glyphColor: JarvisColor,
-                action: () => ((App)Application.Current).ShowSettings("jarvis"), seconds: 6);
+                action: () => ((App)Application.Current).ShowSettings("jarvis"), seconds: 6, asked: true);
             return;
         }
-        ShowInfo(translate ? "\uF2B7" : "\uE8D2", translate ? "Traduzindo o print…" : "Lendo o texto do print…", "", glyphColor: JarvisColor, seconds: 30);
+        ShowInfo(translate ? "\uF2B7" : "\uE8D2", translate ? "Traduzindo o print…" : "Lendo o texto do print…", "", glyphColor: JarvisColor, seconds: 30, asked: true);
         string? text;
         using (var bitmap = ScreenOcr.FromBitmapSource(shot.Image)) text = await ScreenOcr.ReadAsync(bitmap);
         if (text == null)
@@ -205,7 +205,7 @@ public partial class IslandWindow
         }
         if (text.Length == 0)
         {
-            ShowInfo("\uE8D2", "Não achei texto no print", "", glyphColor: JarvisColor, seconds: 2.5);
+            ShowInfo("\uE8D2", "Não achei texto no print", "", glyphColor: JarvisColor, seconds: 2.5, asked: true);
             return;
         }
         if (!translate)
@@ -216,7 +216,7 @@ public partial class IslandWindow
         _translationSource = text;
         if (await Translator.TranslateAsync(text, _settings.TranslateTo) is not { } translation)
         {
-            ShowInfo("\uF2B7", "Não consegui traduzir agora", "tente de novo", glyphColor: Meter.Red, seconds: 3);
+            ShowInfo("\uF2B7", "Não consegui traduzir agora", "tente de novo", glyphColor: Meter.Red, seconds: 3, asked: true);
             return;
         }
         ShowTranslation(translation, replace: false);

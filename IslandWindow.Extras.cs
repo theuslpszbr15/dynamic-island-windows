@@ -231,9 +231,9 @@ public partial class IslandWindow
     // ───────────────────────── info pill ─────────────────────────
 
     public void ShowInfo(string glyph, string text, string right, BitmapSource? thumb = null, Color? glyphColor = null,
-        Action? action = null, double seconds = 2.2, bool round = false)
+        Action? action = null, double seconds = 2.2, bool round = false, bool asked = false)
     {
-        if (!_ready || _hiddenFullscreen) return;
+        if (!_ready || _hiddenFullscreen || TransientBlocked(Transient.Info, asked)) return;
         InfoThumb.CornerRadius = new CornerRadius(round ? InfoThumb.Width / 2 : 6);
         InfoIcon.Text = glyph;
         if (glyphColor is { } c) InfoIcon.Foreground = new SolidColorBrush(c);
@@ -247,7 +247,7 @@ public partial class IslandWindow
         _infoAction = action;
         if (_expanded && action == null) return;
         if (_expanded) SetExpanded(false);
-        ShowTransient(Transient.Info, seconds);
+        ShowTransient(Transient.Info, seconds, asked: asked);
     }
 
     void OnClipboard()
