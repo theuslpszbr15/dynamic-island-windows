@@ -613,6 +613,9 @@ public sealed partial class PhoneLink : IDisposable
             foreach (var line in pending) await peer.SendAsync(line);
             foreach (var line in LiveOfferLines()) await peer.SendAsync(line);
 
+            // what makes the island do something (cards, clipboard, Jarvis…) is limited per connection; mouse and keys aren't
+            var budget = new TokenBucket(perSecond: 20, burst: 60);
+            var dropped = 0;
             while (!cancel.IsCancellationRequested)
             {
                 using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -621,6 +624,12 @@ public sealed partial class PhoneLink : IDisposable
                 if (text == null) return;
                 using var doc = JsonDocument.Parse(text);
                 var command = ParseCommand(doc.RootElement);
+                if (command.Action is not (PhoneAction.Ping or PhoneAction.Bye or PhoneAction.Mouse or PhoneAction.Button or PhoneAction.Scroll
+                        or PhoneAction.Key or PhoneAction.Text or PhoneAction.Pad) && !budget.Take(DateTime.UtcNow))
+                {
+                    if (dropped++ == 0) Log.Warn("PhoneLink", "celular mandando pedidos demais: ignorando o excesso");
+                    continue;
+                }
                 switch (command.Action)
                 {
                     case PhoneAction.Ping:

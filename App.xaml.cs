@@ -87,6 +87,7 @@ public partial class App : Application
         }
 
         Settings = IslandSettings.Load();
+        CrashDumps.Report();
         IslandThemes.CustomColor = IslandThemes.ParseHex(Settings.CustomThemeColor) ?? IslandThemes.CustomColor;
         PetView.LoadCustomImage(IslandSettings.CustomMascotFile);
         PetView.SetDefaultSpecies(Settings.Mascot);

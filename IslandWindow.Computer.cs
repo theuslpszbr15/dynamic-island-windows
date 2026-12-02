@@ -222,15 +222,21 @@ public partial class IslandWindow
                         screen.Top + Math.Clamp((int)spot.Y, 0, screen.Height - 1));
                 }
 
+                var unsure = false;
                 if (action.Kind == "digitar")
                 {
                     // the label next to the text cursor's field is unknown; what the model says and the focused control are not
-                    if (await ComputerUse.FocusIsPasswordAsync() || ComputerUse.LooksSecret(action, near))
+                    var password = await ComputerUse.FocusIsPasswordAsync();
+                    if (password == true || ComputerUse.LooksSecret(action, near))
                         return "Parei: o campo é de senha ou código, e isso eu nunca digito. O usuário digita e depois pode me pedir para continuar." + Summary();
+                    // Windows couldn't say what the field is: nobody types blind, unwatched
+                    unsure = password == null;
+                    if (unsure && _settings.ComputerUseApproval == "nunca")
+                        return "Parei: o Windows não disse se o campo é de senha, então não digito sozinho. Ligue as aprovações ou digite você." + Summary();
                 }
 
-                var what = ComputerUse.Describe(action, near);
-                var risky = ComputerUse.IsRisky(action, near);
+                var what = ComputerUse.Describe(action, near) + (unsure ? " (não deu para confirmar que o campo não é de senha)" : "");
+                var risky = ComputerUse.IsRisky(action, near) || unsure;
                 var asking = _settings.ComputerUseApproval != "nunca" && (risky || (askAll && !allowRest));
                 ComputerShow(asking ? "Esperando sua permissão: " + what : what, step);
                 if (asking)

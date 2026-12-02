@@ -71,6 +71,27 @@ public static class Program
             return 0;
         }
 
+        // A crash .NET can't catch (stack overflow) leaves no trace in the log: the island runs with a crash dump switched
+        // on, written next to the settings, so the cause can be read later. The variable has to exist before the runtime
+        // starts, hence one relaunch (a few hundred ms, only at start).
+        if (Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump") != "1" && Environment.ProcessPath is { } self
+            && Environment.GetEnvironmentVariable("DI_NO_CRASH_DUMP") != "1")
+        {
+            try
+            {
+                var folder = CrashDumps.Folder;
+                Directory.CreateDirectory(folder);
+                var start = new System.Diagnostics.ProcessStartInfo(self) { UseShellExecute = false };
+                foreach (var arg in args) start.ArgumentList.Add(arg);
+                start.Environment["DOTNET_DbgEnableMiniDump"] = "1";
+                start.Environment["DOTNET_DbgMiniDumpType"] = "1";
+                start.Environment["DOTNET_DbgMiniDumpName"] = Path.Combine(folder, "ilha-%p.dmp");
+                System.Diagnostics.Process.Start(start)?.Dispose();
+                return 0;
+            }
+            catch { } // can't relaunch: run without the dump
+        }
+
         using var mutex = new Mutex(true, @"Local\DynamicIsland.SingleInstance", out var isFirst);
         if (!isFirst)
         {

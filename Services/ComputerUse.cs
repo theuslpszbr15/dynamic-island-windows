@@ -340,12 +340,18 @@ public static partial class ComputerUse
         return text.ToString();
     }
 
-    /// <summary>The control with the keyboard focus is a password box (UI Automation; false when it can't tell).</summary>
-    public static Task<bool> FocusIsPasswordAsync() => Task.Run(() =>
+    /// <summary>The control with the keyboard focus is a password box (UI Automation): true, false, or null when Windows
+    /// can't tell (no focused control, an error, or no answer in two seconds).</summary>
+    public static async Task<bool?> FocusIsPasswordAsync()
     {
-        try { return System.Windows.Automation.AutomationElement.FocusedElement?.Current.IsPassword == true; }
-        catch { return false; }
-    });
+        var ask = Task.Run(() =>
+        {
+            try { return System.Windows.Automation.AutomationElement.FocusedElement?.Current.IsPassword; }
+            catch { return (bool?)null; }
+        });
+        try { return await ask.WaitAsync(TimeSpan.FromSeconds(2)); }
+        catch (TimeoutException) { return null; }
+    }
 
     static string Str(JsonObject json, string name) =>
         json[name] is JsonValue value && value.TryGetValue<string>(out var s) ? s : "";
