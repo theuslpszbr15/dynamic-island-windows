@@ -15,7 +15,7 @@ public sealed record AiProvider(string Id, string Name, string Url, string[] Mod
 public static class AiProviders
 {
     public static readonly AiProvider Groq = new("Groq", "Groq", "https://api.groq.com/openai/v1/chat/completions",
-        ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"], @"^gsk_[A-Za-z0-9]{20,}$", "começa com gsk_", "https://console.groq.com/keys", 500);
+        ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"], @"^gsk_[A-Za-z0-9]{20,}$", "começa com gsk_", "https://console.groq.com/keys", 500);
 
     // the "latest" names follow Google's current models (the numbered ones are retired every few months)
     public static readonly AiProvider Gemini = new("Gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",

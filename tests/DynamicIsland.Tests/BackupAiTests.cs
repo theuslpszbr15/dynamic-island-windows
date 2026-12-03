@@ -65,8 +65,18 @@ public class BackupAiTests
             AiProviders.Groq, AiProviders.Gemini, AiProviders.Cerebras);
         Assert.Equal("Oi! Aqui é a reserva.", answer);
         Assert.Equal("Google Gemini", JarvisBrain.LastProvider);
-        // both Groq models were tried first, Cerebras wasn't needed
-        Assert.Equal(["api.groq.com openai/gpt-oss-20b", "api.groq.com qwen/qwen3.8-27b", "generativelanguage.googleapis.com gemini-flash-latest"], ai.Asked);
+        // every Groq model was tried first, Cerebras wasn't needed
+        Assert.Equal(["api.groq.com openai/gpt-oss-20b", "api.groq.com qwen/qwen3.8-27b", "api.groq.com openai/gpt-oss-120b",
+            "generativelanguage.googleapis.com gemini-flash-latest"], ai.Asked);
+    }
+
+    [Fact]
+    public void ReadsHowLongTheLimitLasts()
+    {
+        Assert.Equal(37, JarvisBrain.RetryIn("""{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay": "37s"}]}}"""));
+        Assert.Equal(7.5, JarvisBrain.RetryIn("Rate limit reached for model `openai/gpt-oss-20b`. Please try again in 7.5s."));
+        Assert.Equal(72.3, JarvisBrain.RetryIn("Please try again in 1m12.3s. Need more tokens?")!.Value, 3);
+        Assert.Null(JarvisBrain.RetryIn("{}"));
     }
 
     [Fact]

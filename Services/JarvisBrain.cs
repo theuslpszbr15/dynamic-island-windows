@@ -427,7 +427,7 @@ public sealed class JarvisBrain
 
     sealed class TooLargeException : Exception;
 
-    async Task<JsonObject> CallAsync(JsonArray messages, JsonArray tools, CancellationToken cancel, bool lean = false)
+    async Task<JsonObject> CallAsync(JsonArray messages, JsonArray tools, CancellationToken cancel, bool lean = false, int retries = 0)
     {
         double? wait = null;
         bool badCall = false, tooLarge = false, refused = false;
@@ -453,7 +453,8 @@ public sealed class JarvisBrain
             using var _ = response;
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                var retry = response.Headers.RetryAfter?.Delta?.TotalSeconds ?? 10;
+                var retry = response.Headers.RetryAfter?.Delta?.TotalSeconds ?? RetryIn(await response.Content.ReadAsStringAsync(cancel)) ?? 10;
+                Log.Warn("JarvisBrain", $"{provider.Name} {model}: no limite (esperar {Math.Ceiling(retry)} s)");
                 wait = wait is { } w ? Math.Min(w, retry) : retry;
                 continue;
             }
@@ -503,12 +504,22 @@ public sealed class JarvisBrain
         // the backup model has the smaller cap: a lean request fits it now instead of waiting out the first one's limit
         if (tooLarge && (wait == null || !lean)) throw new TooLargeException();
         if (badCall && wait == null) throw new InvalidDataException("O modelo se confundiu com as ferramentas. Tente pedir de outro jeito.");
-        if (wait is <= 25)
+        if (wait is <= 25 && retries < 2)
         {
             await Task.Delay(TimeSpan.FromSeconds(wait.Value), cancel);
-            return await CallAsync(messages, tools, cancel, lean);
+            return await CallAsync(messages, tools, cancel, lean, retries + 1);
         }
         throw new LimitException(wait);
+    }
+
+    /// <summary>The wait a 429 writes in its body: Gemini's "retryDelay": "37s", Groq's "try again in 7.5s" (or 1m12s).</summary>
+    internal static double? RetryIn(string body)
+    {
+        var m = Regex.Match(body, @"""retryDelay""\s*:\s*""(\d+(?:\.\d+)?)s""");
+        if (m.Success) return double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        m = Regex.Match(body, @"try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s", RegexOptions.IgnoreCase);
+        if (m.Success) return (m.Groups[1].Success ? int.Parse(m.Groups[1].Value) * 60 : 0) + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+        return null;
     }
 
     // models that see images, in order (Groq retires models: a 404 moves on to the next)
