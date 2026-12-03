@@ -861,8 +861,24 @@ public partial class IslandWindow : Window
         var text = DateTime.Now.ToString("HH:mm", CultureInfo.CurrentCulture);
         if (CompactClock.Text != text) CompactClock.Text = text;
         if (_transient == Transient.Approval) UpdateApprovalElapsed();
+        if (DateTime.Now.Second == 0 && Agents.Count > 0) DropStaleAgents(null);
         CheckDay();
         UpdatePet();
+    }
+
+    /// <param name="talking">The session that just sent an event (null: only the long-silent ones go).</param>
+    void DropStaleAgents(AgentSession? talking)
+    {
+        var stale = AgentSession.Stale(Agents, talking, DateTime.Now);
+        if (stale.Count == 0) return;
+        foreach (var gone in stale)
+        {
+            Agents.Remove(gone);
+            ClearApprovals(gone.Key);
+        }
+        if (_expanded && _page == PageAgents) RefreshPage();
+        Retarget();
+        PublishPhoneSessions();
     }
 
     void LiveTick()
@@ -1332,6 +1348,7 @@ public partial class IslandWindow : Window
             var wasWaiting = session.State == "waiting";
             session.Update(m.State, m.Detail);
             session.Record(m.Step, m.File, m.Diff);
+            DropStaleAgents(session);
 
             if (m.RequestId != null) AddApproval(session, m);
             else if (m.State == "waiting" && !wasWaiting) ShowAlert(session, "\uEA8F", $"{session.Agent} precisa de você");

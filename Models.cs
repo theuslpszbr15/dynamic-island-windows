@@ -37,9 +37,18 @@ public sealed class AgentSession : INotifyPropertyChanged
     public string State { get; private set; } = "idle";
     public string Detail { get; private set; } = "";
     public DateTime StartedAt { get; private set; } = DateTime.Now;
-    public DateTime UpdatedAt { get; private set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; internal set; } = DateTime.Now;
 
     public bool IsActive => State is "working" or "waiting";
+
+    /// <summary>The sessions to drop now: the same agent in the same project gone quiet while another one talks (a chat
+    /// whose end never arrived, a finished helper) and, by themselves, "working" silent for 30 minutes or anything else
+    /// silent for 2 hours.</summary>
+    public static List<AgentSession> Stale(IEnumerable<AgentSession> all, AgentSession? talking, DateTime now) =>
+        all.Where(a => a != talking && (
+            talking != null && a.Agent == talking.Agent && a.Project.Length > 0 && a.Project == talking.Project
+                && now - a.UpdatedAt > TimeSpan.FromSeconds(90)
+            || now - a.UpdatedAt > (a.State == "working" ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(2)))).ToList();
 
     public Color StateColor => State switch
     {

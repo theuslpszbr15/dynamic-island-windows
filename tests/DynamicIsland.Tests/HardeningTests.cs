@@ -71,6 +71,30 @@ public class HardeningTests
     }
 
     [Fact]
+    public void OneChatShowsOnceAndSilentSessionsLeave()
+    {
+        var now = DateTime.Now;
+        AgentSession S(string key, string project, string state, double minutesAgo, string agent = "Copilot")
+        {
+            var s = new AgentSession(key, agent, project);
+            s.Update(state, null);
+            s.UpdatedAt = now.AddMinutes(-minutesAgo);
+            return s;
+        }
+        var oldChat = S("Copilot|a", "Engeneering Revolution ME", "working", 27);
+        var helper = S("Copilot|b", "Engeneering Revolution ME", "working", 0.5);
+        var otherProject = S("Copilot|c", "outro", "working", 5);
+        var claude = S("Claude|d", "Engeneering Revolution ME", "working", 5, "Claude");
+        var talking = S("Copilot|e", "Engeneering Revolution ME", "waiting", 0);
+        var all = new[] { oldChat, helper, otherProject, claude, talking };
+        // the old chat of the same project goes; a helper still talking, other projects and other agents stay
+        Assert.Equal([oldChat], AgentSession.Stale(all, talking, now));
+        // nobody talking: only the long-silent ones
+        Assert.Equal([oldChat], AgentSession.Stale([oldChat, S("x|y", "p", "waiting", 60)], null, now.AddMinutes(4)));
+        Assert.Empty(AgentSession.Stale([S("x|y", "p", "waiting", 60)], null, now));
+    }
+
+    [Fact]
     public void OnlyTheNewestCrashDumpsAreKeptAndNewOnesAreReported()
     {
         var folder = Path.Combine(Path.GetTempPath(), "di-crash-" + Guid.NewGuid().ToString("N")[..8]);
