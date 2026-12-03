@@ -573,6 +573,53 @@ public partial class IslandWindow
         GameHud.Visibility = Visibility.Collapsed;
         _hiddenFullscreen = false;
         Root.Opacity = 1;
+        // "me avisa quando terminar", reading aloud, files Jarvis found, an edited print and a personality
+        ShowActions("Terminou", "O download do ubuntu-26.04-desktop.iso terminou", [], glyph: "\uE930", seconds: 30, pet: PetView.Mood.Happy);
+        await Shot("75-watch-done");
+        TransientEnded();
+        ShowInfo("\uE767", "Lendo em voz alta", Hotkeys.Keys(_settings, "read") + " para parar", glyphColor: JarvisColor, seconds: 30);
+        await Shot("76-reading");
+        TransientEnded();
+        var found = System.IO.Path.Combine(folder, "achados");
+        Directory.CreateDirectory(found);
+        string[] names = ["gastos-novembro.xlsx", "contrato-aluguel.pdf"];
+        foreach (var name in names) File.WriteAllText(System.IO.Path.Combine(found, name), "");
+        JarvisHistory.Add((true, "acha a planilha de gastos que mexi semana passada"));
+        JarvisHistory.Add((false, "Achei 2 arquivos com “gastos” da semana passada:\n" +
+            string.Join("\n", names.Select(n => JarvisBrain.Attachment + System.IO.Path.Combine(found, n)))));
+        SetJarvisState("Pronto");
+        ShowJarvisPage();
+        UpdateJarvisUi();
+        await Shot("77-find-file");
+        var edited = System.IO.Path.Combine(found, "print-editado.png");
+        {
+            var picture = DemoScreenshot();
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawImage(picture, new Rect(0, 0, picture.PixelWidth, picture.PixelHeight));
+                dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1E)), null,
+                    new Rect(picture.PixelWidth * 0.01, picture.PixelHeight * 0.01, picture.PixelWidth * 0.62, picture.PixelHeight * 0.08), 10, 10);
+            }
+            var bitmap = new RenderTargetBitmap(picture.PixelWidth, picture.PixelHeight, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            await using var file = File.Create(edited);
+            png.Save(file);
+        }
+        JarvisHistory.Clear();
+        JarvisHistory.Add((true, "esconde o nome do relatório nesse print"));
+        JarvisHistory.Add((false, "Pronto, escondi o nome. Ficou assim:\n" + JarvisBrain.Attachment + edited));
+        UpdateJarvisUi();
+        await Shot("78-print-edit");
+        JarvisHistory.Clear();
+        JarvisHistory.Add((true, "fica mais zoeiro"));
+        JarvisHistory.Add((false, Personalities.Find("zoeiro")!.Sample));
+        UpdateJarvisUi();
+        await Shot("79-personality");
+        JarvisHistory.Clear();
+        SetExpanded(false);
         // the seasonal looks: rim colours and the mascot's outfit, by themselves
         PetView.SetDefaultOutfit(PetOutfit.Auto);
         foreach (var (day, name) in new[] { (new DateTime(2026, 10, 31), "60-season-halloween"), (new DateTime(2026, 12, 20), "60-season-natal") })
