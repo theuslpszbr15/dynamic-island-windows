@@ -41,6 +41,18 @@ class HistoryTest {
     }
 
     @Test
+    fun deletedFilesLeaveTheirRows() {
+        val two = TransferRecord("two", 1L, false, "2 arquivos", 10, 2, "Recebido", listOf("content://a", "content://b"), listOf("video/mp4", "image/png"))
+        val list = listOf(record("one"), two, record("t", text = "oi"))
+        val after = History.Entries.dropUris(list, setOf("content://media/external/images/media/one", "content://a"))
+        assertEquals(listOf("two", "t"), after.map { it.id })
+        assertEquals(listOf("content://b"), after[0].uris)
+        assertEquals(listOf("image/png"), after[0].mimes)
+        assertEquals(1, after[0].count)
+        assertEquals(list, History.Entries.dropUris(list, setOf("content://nada")))
+    }
+
+    @Test
     fun skipsBrokenEntries() {
         val back = History.Entries.read("""[{"id":""},{"nope":1},{"id":"ok","sent":true,"title":"a","status":"No PC"}]""")
         assertEquals(listOf("ok"), back.map { it.id })

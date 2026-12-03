@@ -66,6 +66,14 @@ object History {
 
     fun remove(context: Context, id: String, sent: Boolean) = change(context) { list -> list.filterNot { it.id == id && it.sent == sent } }
 
+    /** Several rows at once, by [key]. */
+    fun removeAll(context: Context, keys: Set<String>) = change(context) { list -> list.filterNot { key(it) in keys } }
+
+    /** Files that were deleted: they leave their rows (a row with nothing left goes too). */
+    fun dropUris(context: Context, uris: Set<String>) = change(context) { Entries.dropUris(it, uris) }
+
+    fun key(record: TransferRecord) = "${record.sent}-${record.id}"
+
     /** A picture kept only for the clipboard was saved to the gallery: the lists point at the saved one. */
     fun replaceUri(context: Context, old: String, new: String) = change(context) { list ->
         list.map { r -> if (old in r.uris) r.copy(uris = r.uris.map { if (it == old) new else it }, status = "Recebido") else r }
@@ -99,6 +107,13 @@ object History {
 
         fun setStatus(list: List<TransferRecord>, id: String, sent: Boolean, status: String) =
             list.map { if (it.id == id && it.sent == sent) it.copy(status = status) else it }
+
+        fun dropUris(list: List<TransferRecord>, uris: Set<String>): List<TransferRecord> = list.mapNotNull { r ->
+            if (r.uris.none { it in uris }) return@mapNotNull r
+            val keep = r.uris.indices.filter { r.uris[it] !in uris }
+            if (keep.isEmpty() && r.text == null) return@mapNotNull null
+            r.copy(uris = keep.map { r.uris[it] }, mimes = keep.mapNotNull { r.mimes.getOrNull(it) }, count = keep.size.coerceAtLeast(1))
+        }
 
         fun write(list: List<TransferRecord>): String = JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
 

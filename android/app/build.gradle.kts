@@ -25,8 +25,8 @@ android {
         // the combined fingerprint / screen-lock prompt needs Android 11
         minSdk = 30
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.5.13"
+        versionCode = 26
+        versionName = "1.5.14"
     }
 
     // Release key: android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword; never committed)

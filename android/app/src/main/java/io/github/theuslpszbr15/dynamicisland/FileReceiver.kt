@@ -161,6 +161,28 @@ object FileReceiver {
     /** Saved in the gallery or Downloads (not only in the app's cache, for the clipboard). */
     fun inGallery(uri: String) = Uri.parse(uri).authority == MediaStore.AUTHORITY
 
+    /**
+     * Deletes received files (gallery, Downloads or the clipboard copies in the cache). Returns the ones Android wants
+     * the person to confirm: files this install didn't create, e.g. after reinstalling the app.
+     */
+    fun delete(context: Context, uris: Collection<String>): List<Uri> {
+        val ask = mutableListOf<Uri>()
+        for (s in uris) {
+            val uri = Uri.parse(s)
+            try {
+                when {
+                    uri.authority == MediaStore.AUTHORITY -> context.contentResolver.delete(uri, null, null)
+                    uri.authority == "${context.packageName}.updates" && uri.pathSegments.firstOrNull() == "received" -> {
+                        val root = File(context.cacheDir, "received").canonicalFile
+                        val file = File(root, uri.pathSegments.drop(1).joinToString("/")).canonicalFile
+                        if (file.path.startsWith(root.path + File.separator)) file.delete()
+                    }
+                }
+            } catch (_: SecurityException) { ask += uri } catch (_: Exception) {}
+        }
+        return ask
+    }
+
     /** A copy in the gallery of a picture that was kept only for the clipboard. */
     fun saveCopy(context: Context, source: Uri, name: String, mime: String): Uri? =
         saveNew(context, name, mime) { out -> context.contentResolver.openInputStream(source)!!.use { it.copyTo(out) } }

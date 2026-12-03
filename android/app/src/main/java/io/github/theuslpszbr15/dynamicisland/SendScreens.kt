@@ -9,7 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -199,9 +201,37 @@ fun HistoryTab(records: List<TransferRecord>, state: LinkUi) {
     // 0 Recebidos, 1 Enviados, 2 Pendentes, 3 Imagens, 4 Vídeos
     var segment by rememberSaveable { mutableStateOf(0) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    // long press selects: row keys (History.key) in Recebidos/Enviados, file uris in Imagens/Vídeos
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    // files Android asked the person to confirm (not created by this install)
+    var pendingAsk by remember { mutableStateOf(setOf<String>()) }
     val sent = segment == 1
     val shown = records.filter { it.sent == sent }
     val waiting = state.files.size + mine.size
+    val media = remember(records, segment) { if (segment == 3 || segment == 4) Media.entries(records, videos = segment == 4) else emptyList() }
+    val askDelete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) pendingAsk.also { pendingAsk = emptySet() }.let { History.dropUris(context, it) }
+        else pendingAsk = emptySet()
+    }
+    fun toggle(key: String) { selected = if (key in selected) selected - key else selected + key }
+    fun selectedUris(): Set<String> = if (segment == 0) shown.filter { History.key(it) in selected }.flatMap { it.uris }.toSet() else selected
+    fun deleteSelected() {
+        val keys = if (segment == 0) selected else emptySet()
+        val uris = selectedUris()
+        selected = emptySet()
+        scope.launch {
+            val ask = withContext(Dispatchers.IO) { FileReceiver.delete(context, uris) }
+            History.dropUris(context, uris - ask.map { it.toString() }.toSet())
+            // texts (and rows whose files Android still has to confirm) leave the list too
+            History.removeAll(context, keys)
+            if (ask.isNotEmpty()) {
+                pendingAsk = ask.map { it.toString() }.toSet()
+                val request = android.provider.MediaStore.createDeleteRequest(context.contentResolver, ask)
+                askDelete.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
+            } else Toast.makeText(context, if (uris.size == 1) "Apagado" else "${uris.size} arquivos apagados", Toast.LENGTH_SHORT).show()
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(Modifier.padding(top = 4.dp, bottom = 10.dp).fillMaxWidth().background(SCard, RoundedCornerShape(14.dp))
             .horizontalScroll(rememberScrollState()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -210,7 +240,7 @@ fun HistoryTab(records: List<TransferRecord>, state: LinkUi) {
                     Box(
                         Modifier.height(38.dp)
                             .background(if (segment == i) SBlue.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(11.dp))
-                            .clickable { segment = i }.padding(horizontal = 14.dp),
+                            .clickable { segment = i; selected = emptySet() }.padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(label, color = if (i == 2 && waiting > 0 && segment != i) SOrange else Color.White,
@@ -218,14 +248,30 @@ fun HistoryTab(records: List<TransferRecord>, state: LinkUi) {
                     }
                 }
         }
+        if (selected.isNotEmpty() && segment != 2) {
+            val all = if (segment == 3 || segment == 4) media.map { it.uri } else shown.map(History::key)
+            SelectionBar(selected.size, allSelected = selected.containsAll(all),
+                onAll = { selected = if (selected.containsAll(all)) emptySet() else all.toSet() },
+                onRemove = if (segment == 0 || segment == 1) ({ History.removeAll(context, selected); selected = emptySet() }) else null,
+                onDelete = if (segment != 1) ({ confirmDelete = true }) else null,
+                onCancel = { selected = emptySet() })
+        }
         when (segment) {
             2 -> PendingList(state, mine, Modifier.weight(1f))
-            3, 4 -> {
-                val entries = remember(records, segment) { Media.entries(records, videos = segment == 4) }
-                MediaGrid(entries, videos = segment == 4, modifier = Modifier.weight(1f))
-            }
-            else -> RecordList(shown, sent, ready, context, scope, Modifier.weight(1f)) { confirmClear = true }
+            3, 4 -> MediaGrid(media, videos = segment == 4, modifier = Modifier.weight(1f), selected = selected, onSelect = ::toggle)
+            else -> RecordList(shown, sent, ready, context, scope, Modifier.weight(1f), selected, ::toggle,
+                onDelete = { record -> selected = setOf(History.key(record)); confirmDelete = true }) { confirmClear = true }
         }
+    }
+    if (confirmDelete) {
+        val count = selectedUris().size
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(if (count == 1) "Apagar o arquivo?" else "Apagar $count arquivos?") },
+            text = { Text(if (count == 0) "Só sai da lista." else "Some do celular (galeria e Downloads) e da lista. Não dá para desfazer.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; deleteSelected() }) { Text("Apagar", color = SRed) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } },
+        )
     }
     if (confirmClear) {
         androidx.compose.material3.AlertDialog(
@@ -246,6 +292,9 @@ private fun RecordList(
     context: Context,
     scope: kotlinx.coroutines.CoroutineScope,
     modifier: Modifier,
+    selected: Set<String>,
+    onSelect: (String) -> Unit,
+    onDelete: (TransferRecord) -> Unit,
     onClear: () -> Unit,
 ) {
     Column(modifier) {
@@ -256,7 +305,10 @@ private fun RecordList(
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { "${it.sent}-${it.id}" }) { record ->
-                RecordRow(record, ready,
+                val key = History.key(record)
+                RecordRow(record, ready, selected = key in selected, selecting = selected.isNotEmpty(),
+                    onSelect = { onSelect(key) },
+                    onDelete = { onDelete(record) },
                     onOpen = { open(context, record) },
                     onCopy = { t ->
                         FileReceiver.copy(context, t)
@@ -275,7 +327,7 @@ private fun RecordList(
                     },
                     onRemove = { History.remove(context, record.id, record.sent) })
             }
-            if (shown.isNotEmpty()) item {
+            if (shown.isNotEmpty() && selected.isEmpty()) item {
                 TextButton(onClick = onClear, modifier = Modifier.padding(vertical = 8.dp)) {
                     Text("Limpar a lista", color = SRed)
                 }
@@ -284,10 +336,15 @@ private fun RecordList(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RecordRow(
     record: TransferRecord,
     ready: Boolean,
+    selected: Boolean,
+    selecting: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
     onOpen: () -> Unit,
     onCopy: (String) -> Unit,
     onCopyPicture: (String) -> Unit,
@@ -301,8 +358,10 @@ private fun RecordRow(
         "Recusado", "Não aceito", "Cancelado", "Expirou" -> SMuted
         else -> SRed
     }
-    Column(Modifier.fillMaxWidth().background(SCard, RoundedCornerShape(16.dp)).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().background(if (selected) SBlue.copy(alpha = 0.18f) else SCard, RoundedCornerShape(16.dp))
+        .combinedClickable(onClick = { if (selecting) onSelect() }, onLongClick = onSelect).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selecting) SelectDot(selected, Modifier.padding(end = 12.dp))
             Icon(painterResource(when {
                 record.isText -> R.drawable.ic_send_text
                 record.count > 1 -> R.drawable.ic_tab_tray
@@ -318,7 +377,7 @@ private fun RecordRow(
                 }
             }
         }
-        Row(Modifier.padding(top = 6.dp)) {
+        if (!selecting) Row(Modifier.padding(top = 6.dp)) {
             val text = record.text
             if (text != null) {
                 TextButton(onClick = { onCopy(text) }) { Text("Copiar") }
@@ -331,8 +390,34 @@ private fun RecordRow(
                 if (record.uris.any { !FileReceiver.inGallery(it) }) TextButton(onClick = onSave) { Text("Baixar") }
             }
             Spacer(Modifier.weight(1f))
+            if (!record.sent && record.uris.isNotEmpty()) TextButton(onClick = onDelete) { Text("Apagar", color = SRed) }
             TextButton(onClick = onRemove) { Text("Tirar", color = SMuted) }
         }
+    }
+}
+
+/** "3 selecionados" with Tudo, Tirar da lista (only the list), Apagar (the files too) and ✕. */
+@Composable
+private fun SelectionBar(count: Int, allSelected: Boolean, onAll: () -> Unit, onRemove: (() -> Unit)?, onDelete: (() -> Unit)?, onCancel: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).background(SCard, RoundedCornerShape(14.dp)).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onCancel) { Text("✕", color = Color.White) }
+        Text(if (count == 1) "1 selecionado" else "$count selecionados", color = Color.White, fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = onAll) { Text(if (allSelected) "Nenhum" else "Tudo") }
+        if (onRemove != null) TextButton(onClick = onRemove) { Text("Tirar", color = SMuted) }
+        if (onDelete != null) TextButton(onClick = onDelete) { Text("Apagar", color = SRed) }
+    }
+}
+
+/** The round check of a selected row or tile. */
+@Composable
+fun SelectDot(selected: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.size(22.dp)
+        .background(if (selected) Color(0xFF4F8BFF) else Color.Black.copy(alpha = 0.35f), CircleShape)
+        .border(1.5.dp, Color.White.copy(alpha = if (selected) 0f else 0.8f), CircleShape),
+        contentAlignment = Alignment.Center) {
+        if (selected) Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 

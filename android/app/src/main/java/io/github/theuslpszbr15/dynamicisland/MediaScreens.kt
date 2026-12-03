@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -184,9 +185,10 @@ private val thumbs = object : LruCache<String, ImageBitmap>(8 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
-/** A grid of the pictures (or videos, gifs included) received from the PC; a tap opens the viewer. */
+/** A grid of the pictures (or videos, gifs included) received from the PC; a tap opens the viewer, a long press selects. */
 @Composable
-fun MediaGrid(entries: List<MediaEntry>, videos: Boolean, modifier: Modifier = Modifier) {
+fun MediaGrid(entries: List<MediaEntry>, videos: Boolean, modifier: Modifier = Modifier,
+    selected: Set<String> = emptySet(), onSelect: (String) -> Unit = {}) {
     val context = LocalContext.current
     if (entries.isEmpty()) {
         Text(if (videos) "Nenhum vídeo recebido ainda. Os vídeos (mp4, mkv, webm, mov até 60 MB) e gifs que o PC mandar aparecem aqui."
@@ -197,13 +199,18 @@ fun MediaGrid(entries: List<MediaEntry>, videos: Boolean, modifier: Modifier = M
     LazyVerticalGrid(GridCells.Adaptive(104.dp), modifier, horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(entries.size, key = { entries[it].uri }) { i ->
-            MediaTile(entries[i]) { MediaViewerActivity.open(context, entries, i) }
+            val uri = entries[i].uri
+            MediaTile(entries[i], selected = uri in selected, selecting = selected.isNotEmpty(),
+                onLongClick = { onSelect(uri) }) {
+                if (selected.isNotEmpty()) onSelect(uri) else MediaViewerActivity.open(context, entries, i)
+            }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MediaTile(entry: MediaEntry, onClick: () -> Unit) {
+private fun MediaTile(entry: MediaEntry, selected: Boolean, selecting: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
     val context = LocalContext.current
     val thumb by produceState<ImageBitmap?>(thumbs.get(entry.uri), entry.uri) {
         if (value == null) value = withContext(Dispatchers.IO) {
@@ -213,7 +220,8 @@ private fun MediaTile(entry: MediaEntry, onClick: () -> Unit) {
             } catch (_: Exception) { null }
         }
     }
-    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(MTile).clickable(onClick = onClick),
+    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(MTile)
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center) {
         val t = thumb
         if (t != null) Image(t, contentDescription = entry.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -223,6 +231,8 @@ private fun MediaTile(entry: MediaEntry, onClick: () -> Unit) {
                 modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
                     .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
+        if (selected) Box(Modifier.fillMaxSize().background(Color(0xFF4F8BFF).copy(alpha = 0.28f)))
+        if (selecting) SelectDot(selected, Modifier.align(Alignment.TopEnd).padding(6.dp))
     }
 }
 
