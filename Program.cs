@@ -29,7 +29,8 @@ public static class Program
             return recordApp.Run();
         }
 
-        if (args.Length > 2 && args[0] == "--try-computer")
+        // dev tool: approves every step by itself, so only with DI_DEV=1 (never from a link or a shortcut someone made)
+        if (args.Length > 2 && args[0] == "--try-computer" && Environment.GetEnvironmentVariable("DI_DEV") == "1")
         {
             var tryApp = new App { ComputerTask = args[1], ComputerFolder = args[2] };
             tryApp.InitializeComponent();

@@ -37,6 +37,40 @@ public class HardeningTests
     }
 
     [Fact]
+    public void JarvisCantCarryDataOutOrTouchKeys()
+    {
+        // home pages, searches and videos open; anything that can carry text to someone's site asks first
+        Assert.False(JarvisBrain.CarriesData(new Uri("https://www.roblox.com/")));
+        Assert.False(JarvisBrain.CarriesData(new Uri("https://www.google.com/search?q=clima")));
+        Assert.False(JarvisBrain.CarriesData(new Uri("https://www.youtube.com/watch?v=abc")));
+        Assert.False(JarvisBrain.CarriesData(new Uri("https://discord.com/app")));
+        Assert.True(JarvisBrain.CarriesData(new Uri("https://exemplo.com/?d=senha123")));
+        Assert.True(JarvisBrain.CarriesData(new Uri("https://exemplo.com/senha123")));
+        Assert.True(JarvisBrain.CarriesData(new Uri("https://www.google.com/url?q=https://exemplo.com/x")));
+        // where programs keep logins and keys
+        Assert.True(JarvisBrain.IsPrivate(@"AppData\Roaming\DynamicIsland\groq.bin"));
+        Assert.True(JarvisBrain.IsPrivate(@"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\x.bat"));
+        Assert.True(JarvisBrain.IsPrivate(@".ssh\id_ed25519"));
+        Assert.True(JarvisBrain.IsPrivate(@"Documents\projeto\.git\config"));
+        Assert.True(JarvisBrain.IsPrivate(@"Desktop\senhas.txt"));
+        Assert.True(JarvisBrain.IsPrivate(@"Documents\app\.env"));
+        Assert.False(JarvisBrain.IsPrivate(@"AppData\Local\Temp\print.png"));
+        Assert.False(JarvisBrain.IsPrivate(@"Documents\projeto\.vscode\settings.json"));
+        Assert.False(JarvisBrain.IsPrivate(@"Documents\gastos-novembro.xlsx"));
+    }
+
+    [Fact]
+    public void AttachmentsAreOnlyLocalPathsAndLogsKeepOnlyTheCode()
+    {
+        var (_, files) = SentFiles.Split("Pronto\n📎 C:\\Users\\voce\\Pictures\\a.png\n📎 \\\\servidor\\pasta\\x.png\n📎 \\\\?\\C:\\x.png\n📎 C:\\a\\..\\b.txt");
+        Assert.Equal([@"C:\Users\voce\Pictures\a.png"], files);
+        Assert.Equal("tool_use_failed", JarvisBrain.ErrorCode("""{"error":{"message":"o usuário pediu: minha senha é 123","code":"tool_use_failed"}}"""));
+        Assert.Equal("(sem código)", JarvisBrain.ErrorCode("texto qualquer com segredo"));
+        Assert.Null(CalendarService.NormalizeFeed("http://agenda.exemplo.com/privado.ics"));
+        Assert.Equal("https://agenda.exemplo.com/privado.ics", CalendarService.NormalizeFeed("webcal://agenda.exemplo.com/privado.ics"));
+    }
+
+    [Fact]
     public void OnlyTheNewestCrashDumpsAreKeptAndNewOnesAreReported()
     {
         var folder = Path.Combine(Path.GetTempPath(), "di-crash-" + Guid.NewGuid().ToString("N")[..8]);

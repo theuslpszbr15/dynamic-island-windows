@@ -13,13 +13,19 @@ public static class SentFiles
         ".lnk", ".url", ".pif", ".cpl", ".jar", ".reg", ".appref-ms",
     ];
 
-    /// <summary>The answer without its "📎" lines, and the files they name.</summary>
+    /// <summary>The answer without its "📎" lines, and the files they name: only plain local paths (a \\server or device path
+    /// would make Windows reach out to the network just by checking it).</summary>
     public static (string Text, List<string> Files) Split(string answer)
     {
         var lines = answer.Split('\n');
-        var files = lines.Where(l => l.StartsWith(JarvisBrain.Attachment)).Select(l => l[JarvisBrain.Attachment.Length..].Trim()).Where(p => p.Length > 0).ToList();
+        var files = lines.Where(l => l.StartsWith(JarvisBrain.Attachment)).Select(l => l[JarvisBrain.Attachment.Length..].Trim())
+            .Where(IsLocal).ToList();
         return (string.Join("\n", lines.Where(l => !l.StartsWith(JarvisBrain.Attachment))).TrimEnd(), files);
     }
+
+    /// <summary>"C:\…" style: a drive letter and no \\ prefix.</summary>
+    public static bool IsLocal(string path) =>
+        path.Length > 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/' && !path.Contains("..");
 
     public static bool IsPicture(string path) => Pictures.Contains(Path.GetExtension(path).ToLowerInvariant());
 

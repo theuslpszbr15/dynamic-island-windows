@@ -195,7 +195,7 @@ public sealed class JarvisBrain
             ["fatos"] = new JsonArray(_facts.Select(f => (JsonNode)f).ToArray()),
             ["historico"] = new JsonArray(_history.Select(m => m.DeepClone()).ToArray()),
         };
-        AtomicFile.WriteAllText(MemoryFile, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        AtomicFile.WriteAllText(MemoryFile, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), backup: false);
     }
 
     /// <summary>The last <paramref name="turns"/> exchanges, each whole (the request, the tool calls and their results,
@@ -475,7 +475,7 @@ public sealed class JarvisBrain
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
                 var problem = await response.Content.ReadAsStringAsync();
-                Log.Warn("JarvisBrain", $"{provider.Name} {model}: 400 {problem[..Math.Min(300, problem.Length)]}");
+                Log.Warn("JarvisBrain", $"{provider.Name} {model}: 400 {ErrorCode(problem)}");
                 // the model wrote a tool call that couldn't be parsed: the next model gets a try
                 if (problem.Contains("tool_use_failed") || problem.Contains("failed_generation"))
                 {
@@ -510,6 +510,13 @@ public sealed class JarvisBrain
             return await CallAsync(messages, tools, cancel, lean, retries + 1);
         }
         throw new LimitException(wait);
+    }
+
+    /// <summary>Just the error's code from an API's error body (the body can echo what the person asked).</summary>
+    internal static string ErrorCode(string body)
+    {
+        var m = Regex.Match(body, @"""(code|type|status)""\s*:\s*""([A-Za-z0-9_.\-]{1,60})""");
+        return m.Success ? m.Groups[2].Value : "(sem código)";
     }
 
     /// <summary>The wait a 429 writes in its body: Gemini's "retryDelay": "37s", Groq's "try again in 7.5s" (or 1m12s).</summary>
@@ -898,7 +905,7 @@ public sealed class JarvisBrain
 
     static string Now() => DateTime.Now.ToString("dddd, dd/MM/yyyy, HH:mm", CultureInfo.GetCultureInfo("pt-BR"));
 
-    static string OpenSite(string target)
+    string OpenSite(string target)
     {
         var name = target.Trim().ToLowerInvariant();
         var url = Sites.GetValueOrDefault(name, target.Trim());
@@ -906,8 +913,24 @@ public sealed class JarvisBrain
             url = url.Contains('.') && !url.Contains(' ') ? "https://" + url : "https://www.google.com/search?q=" + Uri.EscapeDataString(url);
         // only web pages: never file:, javascript: or another app's scheme
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return "Endereço inválido.";
+        // a link could carry what Jarvis read (a file, the screen) to someone's site: the person sees it first
+        if (!DryRun && CarriesData(uri) && !OnHost(() => _host.Confirm("Abrir este link?", uri.AbsoluteUri) ? "sim" : "").Equals("sim"))
+            return "O usuário não quis abrir esse link.";
         if (!DryRun) Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         return $"Abri {uri.AbsoluteUri}";
+    }
+
+    /// <summary>True for a link that can carry data out: anything past a site's home page, except searches and videos
+    /// on Google, YouTube and Wikipedia.</summary>
+    internal static bool CarriesData(Uri uri)
+    {
+        if (uri.AbsolutePath is "/" or "" && uri.Query.Length == 0) return false;
+        var host = uri.Host.ToLowerInvariant();
+        bool On(string domain) => host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
+        if (On("google.com") && uri.AbsolutePath == "/search") return false;
+        if (On("youtube.com") && uri.AbsolutePath is "/results" or "/watch") return false;
+        if (On("wikipedia.org") && uri.AbsolutePath.StartsWith("/wiki/", StringComparison.Ordinal)) return false;
+        return !Sites.ContainsValue(uri.AbsoluteUri.TrimEnd('/')) && !Sites.ContainsValue(uri.AbsoluteUri);
     }
 
     static string OpenApp(string name)
@@ -1165,6 +1188,8 @@ public sealed class JarvisBrain
         var home = Path.GetFullPath(Home).TrimEnd('\\') + "\\";
         if (!(full + "\\").StartsWith(home, StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("Acesso permitido somente dentro da sua pasta de usuário.");
+        if (IsPrivate(full[home.Length..]))
+            throw new UnauthorizedAccessException("Essa pasta guarda senhas e chaves de programas: o Jarvis não mexe nela.");
         // a junction or symlink inside the profile could point anywhere: what counts is where it really leads
         if (File.Exists(full) || Directory.Exists(full))
         {
@@ -1172,8 +1197,27 @@ public sealed class JarvisBrain
             var realHome = (FinalPath(Home) ?? Home).TrimEnd('\\') + "\\";
             if (real == null || !(real.TrimEnd('\\') + "\\").StartsWith(realHome, StringComparison.OrdinalIgnoreCase))
                 throw new UnauthorizedAccessException("Esse caminho leva para fora da sua pasta de usuário.");
+            if (IsPrivate(real[Math.Min(real.Length, realHome.Length)..]))
+                throw new UnauthorizedAccessException("Essa pasta guarda senhas e chaves de programas: o Jarvis não mexe nela.");
         }
         return full;
+    }
+
+    static readonly HashSet<string> SecretFolders = new([".ssh", ".aws", ".azure", ".gnupg", ".docker", ".kube", ".git", ".config"],
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where programs keep logins, keys and startup entries (inside the profile): AppData (Temp aside), the
+    /// dot folders (.ssh, .aws, .config…) and files named like secrets.</summary>
+    internal static bool IsPrivate(string relative)
+    {
+        var parts = relative.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return false;
+        if (parts[0].Equals("AppData", StringComparison.OrdinalIgnoreCase)
+            && !(parts.Length >= 3 && parts[1].Equals("Local", StringComparison.OrdinalIgnoreCase) && parts[2].Equals("Temp", StringComparison.OrdinalIgnoreCase)))
+            return true;
+        if (parts.Any(p => p.StartsWith('.') && (p == parts[0] || SecretFolders.Contains(p)))) return true;
+        return Regex.IsMatch(parts[^1], @"(token|secret|senha|password|credential|id_rsa|id_ed25519|\.env$|\.pem$|\.key$|\.pfx$|\.kdbx$|wallet)",
+            RegexOptions.IgnoreCase);
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

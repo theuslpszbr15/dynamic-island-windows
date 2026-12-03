@@ -1,6 +1,9 @@
 package io.github.theuslpszbr15.dynamicisland
 
 import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.DisposableEffect
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -343,6 +346,18 @@ private fun HomeScreen(
     var tab by remember { mutableStateOf(state.initialTab) }
     val records by History.records.collectAsState()
     LaunchedEffect(focused) { if (focused != null) tab = 0 }
+    // over the lock screen only the agents' requests show; the rest (Jarvis, files, control) waits for an unlock
+    val context = LocalContext.current
+    val keyguard = remember { context.getSystemService(KeyguardManager::class.java) }
+    var unlockedHere by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val screenOff = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { unlockedHere = false; tab = 0 }
+        }
+        context.registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(screenOff) }
+    }
+    val locked = !unlockedHere && keyguard?.isKeyguardLocked == true
     val title = when (tab) {
         2 -> "Enviar"; 3 -> "Histórico"; 4 -> "Jarvis"; 5 -> "Controle"
         else -> state.desktop.ifEmpty { state.pairing?.name ?: "PC" }
@@ -363,7 +378,8 @@ private fun HomeScreen(
             }
         }
         Box(Modifier.weight(1f)) {
-            when (tab) {
+            if (tab != 0 && locked) LockedPanel { whenUnlocked(context) { unlockedHere = true } }
+            else when (tab) {
                 0 -> AgentsTab(state, focused, onAllow, onDeny, onRetry, onScan, onFixNotifications)
                 2 -> SendTab(state)
                 3 -> HistoryTab(records, state)
@@ -373,6 +389,18 @@ private fun HomeScreen(
             }
         }
         NavBar(tab, state.approvals.size, onTab = { tab = it })
+    }
+}
+
+/** In place of a tab while the phone is locked. */
+@Composable
+private fun LockedPanel(onUnlock: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(painterResource(R.drawable.ms_computer), null, tint = Ui.Muted, modifier = Modifier.size(40.dp))
+        Text("O celular está bloqueado", color = Ui.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("Desbloqueie para usar o Jarvis, os arquivos e o controle do PC.", color = Ui.Muted, fontSize = 14.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+        UiPrimary("Desbloquear", onUnlock)
     }
 }
 

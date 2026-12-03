@@ -284,7 +284,7 @@ public partial class IslandWindow : IJarvisHost
         try
         {
             Directory.CreateDirectory(IslandSettings.Folder);
-            AtomicFile.WriteAllText(ConversationFile, System.Text.Json.JsonSerializer.Serialize(JarvisHistory.Select(h => new SavedTurn(h.User, h.Text))));
+            AtomicFile.WriteAllText(ConversationFile, System.Text.Json.JsonSerializer.Serialize(JarvisHistory.Select(h => new SavedTurn(h.User, h.Text))), backup: false);
         }
         catch (Exception ex) { Log.Error("Jarvis conversation", ex); }
     }

@@ -1,6 +1,7 @@
 package io.github.theuslpszbr15.dynamicisland
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
@@ -33,12 +34,15 @@ object ClipSync {
         }
     }
 
-    /** Sends what the phone has copied, if it is new text; only works while an activity of the app has focus. */
+    /** Sends what the phone has copied, if it is new text; only works while an activity of the app has focus. A copy
+     * marked sensitive (passwords from a password manager) or one read over the lock screen never goes. */
     fun offer(context: Context, force: Boolean = false): Boolean {
         if ((!force && !enabled(context)) || Link.client == null) return false
+        if (context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return false
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return false
         val text = try {
-            context.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)?.coerceToText(context)?.toString()
+            if (clipboard.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return false
+            clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
         } catch (_: Exception) { null } ?: return false
         if (text.isEmpty() || text.length > LinkClient.MAX_CLIP) return false
         if (!force && (text == lastSent || text == lastFromPc)) return false

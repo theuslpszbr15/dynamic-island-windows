@@ -6,12 +6,15 @@ namespace DynamicIsland.Services;
 /// </summary>
 public static class AtomicFile
 {
-    public static void WriteAllText(string path, string text) => WriteAllBytes(path, new System.Text.UTF8Encoding(false).GetBytes(text));
+    public static void WriteAllText(string path, string text, bool backup = true) =>
+        WriteAllBytes(path, new System.Text.UTF8Encoding(false).GetBytes(text), backup);
 
-    /// <param name="backup">Keep the previous version as .bak (off for secrets: an old token must not linger).</param>
+    /// <param name="backup">Keep the previous version as .bak (off for secrets and private text: an old copy must not
+    /// linger, so a .bak left from before goes too).</param>
     public static void WriteAllBytes(string path, byte[] bytes, bool backup = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (!backup) try { File.Delete(path + ".bak"); } catch (IOException) { }
         var temp = path + ".tmp";
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         {

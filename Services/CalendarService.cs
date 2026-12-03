@@ -37,12 +37,12 @@ public static partial class CalendarService
         return null;
     }
 
-    /// <summary>"webcal://…" and plain links become https; anything else is refused.</summary>
+    /// <summary>"webcal://…" and https links; anything else is refused (a private calendar link is a password: never in clear).</summary>
     public static string? NormalizeFeed(string? text)
     {
         var t = text?.Trim() ?? "";
         if (t.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) t = "https://" + t[9..];
-        return Uri.TryCreate(t, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" ? uri.ToString() : null;
+        return Uri.TryCreate(t, UriKind.Absolute, out var uri) && uri.Scheme is "https" ? uri.ToString() : null;
     }
 
     /// <summary>Everything that starts between now - 1 h and the end of tomorrow, sorted.</summary>
@@ -51,8 +51,10 @@ public static partial class CalendarService
         var from = DateTime.Now.AddHours(-1);
         var to = DateTime.Today.AddDays(2);
         var all = new List<CalendarEvent>();
-        foreach (var feed in feeds)
+        foreach (var listed in feeds)
         {
+            // a link saved before http was refused goes over https
+            var feed = listed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? "https://" + listed[7..] : listed;
             try
             {
                 using var response = await Http.GetAsync(feed, HttpCompletionOption.ResponseHeadersRead, cancel);
