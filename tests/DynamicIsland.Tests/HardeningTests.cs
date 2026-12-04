@@ -110,6 +110,23 @@ public class HardeningTests
     }
 
     [Fact]
+    public void UpdatesNeedTheReleaseKeysSignature()
+    {
+        using var ec = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var pub = Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo());
+        var sums = System.Text.Encoding.UTF8.GetBytes("aa11 *DynamicIsland.exe\nbb22 *DynamicIsland-Leve.exe\ncc33 *DynamicIsland-Android.apk\n");
+        var sig = Convert.ToBase64String(ec.SignData(sums, System.Security.Cryptography.HashAlgorithmName.SHA256));
+        Assert.Equal("bb22", Updater.SignedHash(sums, sig, "DynamicIsland-Leve.exe", pub));
+        Assert.Equal("cc33", Updater.SignedHash(sums, sig, "DynamicIsland-Android.apk", pub));
+        Assert.Null(Updater.SignedHash(sums, sig, "outro.exe", pub));
+        // a changed list, someone else's key or junk is refused
+        var tampered = System.Text.Encoding.UTF8.GetBytes("ff99 *DynamicIsland.exe\nbb22 *DynamicIsland-Leve.exe\n");
+        Assert.Null(Updater.SignedHash(tampered, sig, "DynamicIsland-Leve.exe", pub));
+        Assert.Null(Updater.SignedHash(sums, sig, "DynamicIsland-Leve.exe"));
+        Assert.Null(Updater.SignedHash(sums, "nada", "DynamicIsland-Leve.exe", pub));
+    }
+
+    [Fact]
     public void OnlyTheNewestCrashDumpsAreKeptAndNewOnesAreReported()
     {
         var folder = Path.Combine(Path.GetTempPath(), "di-crash-" + Guid.NewGuid().ToString("N")[..8]);

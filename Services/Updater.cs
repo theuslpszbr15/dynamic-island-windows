@@ -36,6 +36,44 @@ public static class Updater
 
     static string LatestApi => $"https://api.github.com/repos/{Repository}/releases/latest";
 
+    /// <summary>The maintainer's release key (ECDSA P-256). Its private half never leaves their PC: a release whose
+    /// SHA256SUMS.txt it didn't sign is never installed, even if someone took over the GitHub account.</summary>
+    const string ReleaseKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER5KhNGtGFGX7Qod4cPc7vchh8IyRLiDU+8Tk+K/89xnpwxKHx8whn6H3VkP6WiOtG8KSwQtEQykOI++4WkyJ4g==";
+
+    /// <summary>The SHA-256 of <paramref name="file"/> as the signed list says; null when the signature or the line is missing.</summary>
+    internal static string? SignedHash(byte[] sums, string signatureBase64, string file, string key = ReleaseKey)
+    {
+        try
+        {
+            using var ec = ECDsa.Create();
+            ec.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key), out _);
+            if (!ec.VerifyData(sums, Convert.FromBase64String(signatureBase64.Trim()), HashAlgorithmName.SHA256)) return null;
+        }
+        catch (FormatException) { return null; }
+        catch (CryptographicException) { return null; }
+        foreach (var line in System.Text.Encoding.UTF8.GetString(sums).Split('\n'))
+        {
+            var parts = line.Trim().Split(' ', 2);
+            if (parts.Length == 2 && parts[1].TrimStart('*') == file) return parts[0];
+        }
+        return null;
+    }
+
+    /// <summary>The release's signed hash of <paramref name="file"/>, or null (and a log line) without a good signature.</summary>
+    static async Task<string?> SignedHashAsync(List<JsonElement> assets, string file, string tag)
+    {
+        string? Url(string name) => assets.FirstOrDefault(a => a.GetProperty("name").GetString() == name) is { ValueKind: JsonValueKind.Object } a
+            && a.GetProperty("browser_download_url").GetString() is { } u && u.StartsWith("https://github.com/", StringComparison.Ordinal) ? u : null;
+        if (Url("SHA256SUMS.txt") is not { } sumsUrl || Url("SHA256SUMS.sig") is not { } sigUrl)
+        {
+            Log.Warn("Updater", $"release {tag} is not signed; ignored");
+            return null;
+        }
+        var hash = SignedHash(await Http.GetByteArrayAsync(sumsUrl), await Http.GetStringAsync(sigUrl), file);
+        if (hash == null) Log.Warn("Updater", $"release {tag}: bad signature or {file} not listed; ignored");
+        return hash;
+    }
+
     static readonly HttpClient Http = CreateClient();
 
     static HttpClient CreateClient()
@@ -83,6 +121,8 @@ public static class Updater
                 return null;
             }
             var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
+            if (await SignedHashAsync(assets, assetName, tag!) is not { } signed || !signed.Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
+                return null;
             return new UpdateInfo(latest, url, digest[7..], notes);
         }
         return null;
@@ -100,12 +140,15 @@ public static class Updater
             if (!response.IsSuccessStatusCode) return null;
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var tag = json.RootElement.GetProperty("tag_name").GetString() ?? "latest";
-            foreach (var asset in json.RootElement.GetProperty("assets").EnumerateArray())
+            var assets = json.RootElement.GetProperty("assets").EnumerateArray().ToList();
+            foreach (var asset in assets)
             {
                 if (asset.GetProperty("name").GetString() != "DynamicIsland-Android.apk") continue;
                 var url = asset.GetProperty("browser_download_url").GetString();
                 var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
                 if (url == null || !url.StartsWith("https://github.com/", StringComparison.Ordinal) || digest?.StartsWith("sha256:", StringComparison.Ordinal) != true)
+                    return null;
+                if (await SignedHashAsync(assets, "DynamicIsland-Android.apk", tag) is not { } signed || !signed.Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
                     return null;
                 var bytes = await Http.GetByteArrayAsync(url);
                 if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(digest[7..], StringComparison.OrdinalIgnoreCase)) return null;
