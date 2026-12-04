@@ -1,0 +1,98 @@
+<p align="center"><img src="docs/img/icon.png" width="96" alt="Icon"></p>
+
+# Dynamic Island for Windows
+
+An iPhone-style dynamic island at the top of your screen, built in C# / WPF (.NET 10). It shows music, volume,
+battery, system stats, timers, notifications, the mic and camera in use, a file tray and what your AI coding agents
+(Copilot in VS Code, Claude Code, Codex, Gemini CLI…) are doing, without getting in the way: clicks go through it.
+
+Free, open source (MIT), no account, no ads. One executable, installs without admin rights and updates itself
+(only versions signed by the author's release key). The app's interface is in Portuguese; this page is the English summary.
+
+<p align="center">
+  <img src="docs/img/carrossel-3d.gif" width="640" alt="3D carousel with the island's newest features">
+</p>
+
+<p align="center">
+  ▶ <a href="https://youtu.be/E4HRs39h20M">3D tour on YouTube</a> ·
+  <a href="docs/video/dynamic-island-3d.mp4">same video here</a>
+  (<a href="docs/video/dynamic-island-3d-vertical.mp4">vertical</a>) ·
+  <a href="README.md">Português</a>
+</p>
+
+## What it does
+
+**On the PC**
+- **Music:** cover, controls and progress for any player (Spotify, YouTube, Windows apps), **synced lyrics** on the
+  island and full screen (karaoke).
+- **System:** volume, monitor brightness (DDC/CI), CPU, RAM, disk, laptop and **Bluetooth** battery, internet drops,
+  browser **download progress**.
+- **Notifications:** Windows notifications with the app icon, **mic and camera in use** (and by which app), who joins
+  your **Discord call**, Caps Lock / Num Lock and what you copied.
+- **Productivity:** timer and Pomodoro with **focus mode**, tasks, water reminder, quick note, calendar with weather and
+  "meeting in 5 min" with a Join button, a drag-and-drop file tray, clipboard history.
+- **OCR** of any part of the screen, **smart screenshots** (save, copy, send to phone, read text, translate),
+  **quick translation** of the selected text and **dictation** into any app.
+- **Game mode:** notifications wait until the game closes; a discreet HUD shows **FPS**, **ping**, match time, the song
+  playing, GPU and CPU.
+
+**Jarvis, the AI assistant inside the island**
+- `Ctrl+Alt+J` or say **"Ei Jarvis"**. It answers on the island and out loud.
+- **Does things**, not just chat (free Groq key): opens apps and sites, controls music and volume, sets timers and
+  reminders, writes notes, **finds files** by name, date or **what's inside them**, **edits screenshots** (mark, crop,
+  hide an email or card number), **tells you when something finishes** (a program, a download, a file), **reads text
+  aloud**, reads the screen, and runs PowerShell scripts only after you read and allow them.
+- **Uses the computer for you** (mouse and keyboard, every step shown live, Esc stops it, never types into password fields).
+- **5 personalities** and **backup AIs**: when Groq hits its free limit it continues on Gemini, GitHub Models, Mistral,
+  OpenRouter or Cerebras. **"Pegar chave grátis"** opens the provider's page and the island saves the key you copy.
+- Works **offline** too, with optional local AI (Qwen 2.5), voice (Piper) and speech recognition (whisper.cpp).
+
+**For developers using AI agents**
+- Copilot, Claude Code, Codex CLI, Gemini CLI, Antigravity and OpenCode live on the island: working, waiting for you
+  or done, with steps and the last diff.
+- **Allow / Deny** permission requests on the island or **on your phone** with your fingerprint.
+- Plan usage for Copilot, Claude and Codex, GitHub CI/PR/release alerts, a weekly summary.
+
+**With your phone (Android app included)**
+- QR pairing, encrypted link (TLS with the PC's certificate pinned), at home or **away** through a relay that only
+  sees encrypted bytes.
+- Clipboard both ways, files, photos and videos between PC and phone, PC notifications on the phone, phone calls on
+  the island.
+- Remote control, **touchpad and keyboard**, an **Xbox/PS4 controller** that PC games recognize, **Wake-on-LAN**.
+- Ask Jarvis from the phone, a quick settings tile or a home screen widget.
+- History with multi-select to delete received files; over the lock screen only the agents' requests show.
+
+**Your way:** animated mascots, frosted glass, 8 colors, light theme, pill or notch shape, seasonal looks, shareable
+themes, follows the active monitor, hides in full screen.
+
+## Security
+
+- Your API keys stay on your PC, encrypted for your Windows user (DPAPI). Everyone who downloads the island uses their own.
+- Keys and tokens you copy never go into the clipboard history or to the phone.
+- Jarvis asks before opening links that could carry data to another site, stays out of the folders where programs keep
+  logins and keys (AppData, .ssh, .git, .env) and never runs a script you didn't approve.
+- **Signed updates:** a new version is installed only if the release's SHA-256 list carries the author's signature
+  (ECDSA, the private key never leaves the author's PC). Even someone who took over the GitHub account couldn't ship a fake.
+
+## Download
+
+1. Get **[DynamicIsland.exe](https://github.com/theuslpszbr15/dynamic-island-windows/releases/latest/download/DynamicIsland.exe)**
+   (80 MB, no .NET needed) or the **[light version](https://github.com/theuslpszbr15/dynamic-island-windows/releases/latest/download/DynamicIsland-Leve.exe)**
+   (27 MB, needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+2. Open it. If Windows SmartScreen appears, click *More info → Run anyway* (the exe is not Authenticode-signed).
+3. In the tray icon, click **Instalar no computador** (install): it goes to `%LOCALAPPDATA%\Programs\DynamicIsland`,
+   starts with Windows and can be removed in *Settings → Apps*. No admin rights.
+4. Phone: install `DynamicIsland-Android.apk` from the
+   [latest release](https://github.com/theuslpszbr15/dynamic-island-windows/releases/latest) and scan the QR code in
+   the island's settings (*Celular*).
+
+## Build
+
+```powershell
+dotnet build DynamicIsland.csproj
+dotnet test tests\DynamicIsland.Tests\DynamicIsland.Tests.csproj
+```
+
+Android: `cd android; .\gradlew.bat assembleRelease`.
+
+License: [MIT](LICENSE).

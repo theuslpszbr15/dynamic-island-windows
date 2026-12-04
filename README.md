@@ -8,14 +8,19 @@ de arquivos e o que seus agentes de IA (Copilot no VS Code, Claude Code) estão 
 atrapalhar: os cliques passam por ela.
 
 <p align="center">
-  <img src="docs/demo.gif" width="640" alt="Animação mostrando como a Dynamic Island funciona">
+  <img src="docs/img/carrossel-3d.gif" width="640" alt="Carrossel 3D com os recursos novos da ilha">
 </p>
 
 <p align="center">
-  ▶ <a href="docs/video/dynamic-island-motion.mp4">Vídeo (22 s, com som)</a> ·
-  <a href="docs/video/dynamic-island-motion-vertical.mp4">versão vertical</a> ·
-  <a href="docs/video/dynamic-island.mp4">tour completo em 50 s</a>
-  (<a href="docs/video/dynamic-island-vertical.mp4">vertical</a>)
+  ▶ <a href="https://youtu.be/E4HRs39h20M">Tour 3D no YouTube</a> ·
+  <a href="docs/video/dynamic-island-3d.mp4">o mesmo vídeo aqui</a>
+  (<a href="docs/video/dynamic-island-3d-vertical.mp4">vertical</a>) ·
+  <a href="docs/video/dynamic-island-motion.mp4">versão de 22 s</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" width="640" alt="Animação mostrando como a Dynamic Island funciona">
 </p>
 
 ## Tudo o que ela faz
@@ -60,6 +65,15 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
   as importantes, como digitar, Enter, comprar, enviar, excluir), **Esc para tudo na hora**, a ilha mostra "Jarvis no
   controle", ele **nunca digita em campo de senha** e para em 20 passos ou 5 minutos. Desligado até você ligar.
 - **Parar** na ilha interrompe tudo na hora: o uso do computador, o pedido que ainda está pensando e a voz.
+- **Acha arquivos** pelo nome, pelo tipo, pela data ("a planilha que mexi semana passada") ou **pelo que está escrito
+  dentro**, e mostra o resultado com link, prévia, Copiar e Celular.
+- **Edita prints:** marca, recorta, esconde (e-mail, CPF, telefone, cartão) e escreve na imagem, achando o texto com o OCR.
+- **Avisa quando terminar:** um programa fechar, um download acabar ou um arquivo parar de crescer, na ilha, em voz
+  alta e no celular.
+- **Lê em voz alta** o texto selecionado (`Ctrl+Alt+R`) e deixa a ilha maior para quem precisa de letra grande.
+- **5 personalidades:** padrão, sério, zoeiro, formal e mãe preocupada, cada uma com o seu jeito de falar.
+- **IAs reservas:** quando a Groq chega no limite grátis, ele continua pelo Gemini, GitHub Models, Mistral, OpenRouter
+  ou Cerebras (as que tiverem chave). **Pegar chave grátis** abre a página e a ilha salva sozinha a chave que você copiar.
 - **Escolha do microfone** que o Jarvis e o ditado escutam (Configurações → Jarvis).
 - **Sem internet também:** IA (Qwen 2.5), voz (Piper) e microfone (whisper.cpp) rodando no próprio PC, opcionais.
 
@@ -92,7 +106,10 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
   um de verdade (precisa do driver gratuito [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest),
   o mesmo do DS4Windows, instalado uma vez).
 - **Perguntar ao Jarvis pelo celular** (escrevendo ou falando): quem responde é o Jarvis do PC, e o que ele faz acontece
-  no PC.
+  no PC. Também por um **atalho nas configurações rápidas** e um **widget**, sem abrir o app.
+- **Histórico com seleção:** toque longo seleciona vários recebidos (fotos, vídeos, arquivos) para apagar de vez ou só
+  tirar da lista.
+- **Tela bloqueada:** por cima do bloqueio o app só mostra os pedidos dos agentes; o resto pede para desbloquear.
 - **Ligações do celular aparecem na ilha do PC** com o nome do contato.
 - **Ilha flutuante no celular** com timers, bateria, foco e os agentes do PC; aprovar comandos do Claude com a digital.
 - O PC manda a atualização do app para o celular com um clique.
@@ -106,7 +123,8 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
 - **Não atrapalha:** os cliques passam por ela, vira uma barrinha quando ociosa, some em tela cheia e em vídeos, não
   rouba o foco, segue a janela ativa em vários monitores (cada um com sua escala).
 - **Modo jogo:** num jogo em tela cheia as notificações esperam e voltam num resumo quando ele fecha, e um medidor
-  discreto no topo mostra **FPS**, temperatura e uso da placa de vídeo e o uso do processador.
+  discreto no topo mostra **FPS**, **ping**, tempo de partida, a música tocando, temperatura e uso da placa de vídeo e
+  o uso do processador.
 - Atalhos para tudo (`Ctrl+Alt+D/M/T/A/C/K/J/F/L/O/B`), trocáveis nas configurações.
 - **Demonstração** guiada na primeira vez.
 
@@ -120,6 +138,14 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
 | Celular no mesmo Wi-Fi: ligação direta, cifrada | Celular fora de casa (repasse que só vê bytes cifrados), GitHub na ilha, uso do plano das IAs e atualizações |
 
 Nada é obrigatório: sem chave e sem internet a ilha funciona e o Jarvis conversa com a IA local.
+
+**Segurança**
+- Suas chaves ficam só no seu PC, cifradas para o seu usuário do Windows; quem baixar a ilha usa as próprias.
+- Chaves e tokens que você copia não entram no histórico da área de transferência nem vão para o celular.
+- O Jarvis pergunta antes de abrir links que poderiam levar dados para outro site, não mexe nas pastas de senhas e
+  chaves (AppData, .ssh, .git, .env) e nunca roda um script sem você ler e permitir.
+- **Atualizações assinadas:** a ilha só instala uma versão nova se a lista de SHA-256 da release tiver a assinatura da
+  chave do autor (que nunca sai do PC dele). Nem quem invadisse o GitHub conseguiria mandar uma versão falsa.
 
 ## Baixar
 
@@ -240,6 +266,10 @@ normal: liga o celular à ilha do PC, recebe os pedidos de permissão do Claude 
 funciona direto na notificação; **Permitir** abre a digital ou o bloqueio de tela na hora, e o app avisa se a resposta chegou ao PC. O celular também avisa quando um agente termina ou fica esperando você, e volta a se ligar ao PC sozinho depois de reiniciar. A aba **Bandeja do PC** mostra o que
 está fixado na bandeja de arquivos da ilha e abre o item no PC com um toque (também pede a digital).
 Serve para qualquer Android 11+.
+
+> **Instalou o app antes da versão 1.5.16?** A partir dela o app é assinado com a chave própria do projeto (antes era a
+> chave de desenvolvimento). O Android não deixa atualizar por cima: **desinstale e instale de novo uma vez** e pareie
+> com o QR outra vez. As próximas atualizações voltam a ir por cima normalmente.
 
 1. Baixe `DynamicIsland-Android.apk` da página de Releases no celular e instale (o Android pede para permitir
    instalações do navegador uma vez).
