@@ -95,6 +95,21 @@ public class HardeningTests
     }
 
     [Fact]
+    public void CopiedKeysAreRecognized()
+    {
+        string Fake(string prefix, int n) => prefix + new string('a', n);
+        Assert.True(Secrets.Looks(Fake("gsk_", 40)));
+        Assert.True(Secrets.Looks(" " + Fake("github_pat_", 60) + "\r\n"));
+        Assert.True(Secrets.Looks(Fake("sk-or-v1-", 50)));
+        Assert.True(Secrets.Looks("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----"));
+        Assert.False(Secrets.Looks("Reunião às 15h na sala 2"));
+        Assert.False(Secrets.Looks("minha chave é " + Fake("gsk_", 40)));
+        Assert.Equal(AiProviders.Groq, AiProviders.KeyOf(Fake("gsk_", 40)));
+        Assert.Equal(AiProviders.GitHub, AiProviders.KeyOf(Fake("github_pat_", 60)));
+        Assert.Null(AiProviders.KeyOf(Fake("ghx_", 40)));
+    }
+
+    [Fact]
     public void OnlyTheNewestCrashDumpsAreKeptAndNewOnesAreReported()
     {
         var folder = Path.Combine(Path.GetTempPath(), "di-crash-" + Guid.NewGuid().ToString("N")[..8]);

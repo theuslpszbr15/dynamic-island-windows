@@ -198,6 +198,7 @@ public partial class IslandWindow : Window
         await Task.Delay(1500);
         _ready = true;
         OfferDemo();
+        OfferFreeKey();
     }
 
     void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(PositionWindow);

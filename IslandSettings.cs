@@ -125,6 +125,9 @@ public sealed class IslandSettings
     public string DictationStyle { get; set; } = "clean";
     /// <summary>Select text, press the shortcut: the translation shows on the island (needs the Groq key).</summary>
     public bool QuickTranslate { get; set; } = true;
+
+    /// <summary>The "pegue uma chave grátis" pill already showed once.</summary>
+    public bool FreeKeyOffered { get; set; }
     /// <summary>"auto" (Portuguese ↔ English) or a language from Translator.Targets.</summary>
     public string TranslateTo { get; set; } = "auto";
     /// <summary>Copilot, Claude and Codex plan usage next to the clock.</summary>

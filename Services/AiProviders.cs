@@ -82,6 +82,9 @@ public static class AiProviders
 
     public static bool Any => ReadyOverride is { Count: > 0 } || All.Any(HasKey);
 
+    /// <summary>The provider a copied text is a key of (null: none).</summary>
+    public static AiProvider? KeyOf(string text) => All.FirstOrDefault(p => LooksLikeKey(p, text.Trim()));
+
     /// <summary>Per-model settings: the reasoning models think little (the answers are short and the free caps count it).</summary>
     public static void Tune(AiProvider p, string model, System.Text.Json.Nodes.JsonObject body)
     {

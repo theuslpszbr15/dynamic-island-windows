@@ -250,6 +250,50 @@ public partial class IslandWindow
         ShowTransient(Transient.Info, seconds, asked: asked);
     }
 
+    /// <summary>Until when a copied AI key is saved by itself ("Pegar chave grátis" was just clicked).</summary>
+    public DateTime ExpectKeyUntil { get; set; }
+
+    /// <summary>A key or token was copied: never in the history or on the phone. An AI key can go to Jarvis.</summary>
+    void OnSecretCopied(string secret, bool show)
+    {
+        var provider = AiProviders.KeyOf(secret);
+        void Save()
+        {
+            if (provider == null || !AiProviders.SaveKey(provider, secret)) return;
+            ExpectKeyUntil = default;
+            // the key leaves the clipboard (and Windows' clipboard history keeps only what it took before)
+            try { if (Clipboard.ContainsText() && Clipboard.GetText().Trim() == secret) Clipboard.Clear(); } catch { }
+            ShowInfo("\uE73E", $"Chave da {provider.Name} salva: o Jarvis está pronto", "", glyphColor: AgentSession.Done, seconds: 4, asked: true);
+            KeySaved?.Invoke();
+        }
+        if (provider != null && DateTime.Now < ExpectKeyUntil) Save();
+        else if (provider != null && !AiProviders.HasKey(provider))
+            ShowInfo("\uE8D7", $"Chave da {provider.Name} copiada", "Usar no Jarvis", glyphColor: JarvisColor, action: Save, seconds: 10);
+        else if (show) ShowInfo("\uE72E", "Chave copiada", "fora do histórico", glyphColor: JarvisColor, seconds: 2.5);
+    }
+
+    /// <summary>A key went to Jarvis from the clipboard (the settings window redraws).</summary>
+    public event Action? KeySaved;
+
+    /// <summary>"Pegar chave grátis": the provider's page opens and the key copied there in the next 15 minutes is saved.</summary>
+    public void FetchKey(AiProvider provider)
+    {
+        ExpectKeyUntil = DateTime.Now.AddMinutes(15);
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(provider.Signup) { UseShellExecute = true }); } catch { }
+    }
+
+    /// <summary>Once, a little after the first start without any AI key: where to get one for free.</summary>
+    async void OfferFreeKey()
+    {
+        if (AiProviders.Any || _settings.FreeKeyOffered || SnapshotMode) return;
+        await Task.Delay(TimeSpan.FromSeconds(25));
+        if (AiProviders.Any) return;
+        _settings.FreeKeyOffered = true;
+        _settings.Save();
+        ShowInfo("\uE99A", "Jarvis: pegue uma chave grátis (1 minuto)", "Pegar", glyphColor: JarvisColor, seconds: 12,
+            action: () => FetchKey(AiProviders.Groq));
+    }
+
     void OnClipboard()
     {
         if (!_ready) return;
@@ -279,6 +323,11 @@ public partial class IslandWindow
             else if (Clipboard.ContainsText())
             {
                 var raw = Clipboard.GetText();
+                if (Secrets.Looks(raw))
+                {
+                    OnSecretCopied(raw.Trim(), show);
+                    return;
+                }
                 var fromPhone = raw == _clipFromPhone;
                 if (_settings.ClipboardHistory) Clips.Add(raw);
                 SendClipToPhone(raw);

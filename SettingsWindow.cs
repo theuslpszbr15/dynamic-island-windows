@@ -53,6 +53,8 @@ public sealed partial class SettingsWindow : DarkWindow
         Closed += (_, _) => _app.Island.Discord.StatusChanged -= OnDiscordStatus;
         Services.Jarvis.Changed += OnJarvisChanged;
         Closed += (_, _) => Services.Jarvis.Changed -= OnJarvisChanged;
+        _app.Island.KeySaved += Render;
+        Closed += (_, _) => _app.Island.KeySaved -= Render;
         Activated += (_, _) => AdoptOwnRelay();
         // the USB bridge works in the background; show what it finds without waiting for a click
         var usbWatch = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -1021,8 +1023,9 @@ public sealed partial class SettingsWindow : DarkWindow
         keyRow.Children.Add(key);
         keyRow.Children.Add(save);
 
-        var create = new Button { Content = "Criar chave grátis", Style = (Style)Resources["Action"], Margin = new Thickness(0, 0, 8, 0) };
-        create.Click += (_, _) => Process.Start(new ProcessStartInfo("https://console.groq.com/keys") { UseShellExecute = true });
+        var create = new Button { Content = "Pegar chave grátis", Style = (Style)Resources["Action"], Margin = new Thickness(0, 0, 8, 0),
+            ToolTip = "Abre a Groq: entre com o Google, crie a chave e clique em Copiar. A ilha salva sozinha." };
+        create.Click += (_, _) => _app.Island.FetchKey(AiProviders.Groq);
         var import = new Button { Content = "Importar do Project.Jarvis", Style = (Style)Resources["Action"], Margin = new Thickness(0, 0, 8, 0) };
         import.Click += (_, _) =>
         {
@@ -1094,7 +1097,7 @@ public sealed partial class SettingsWindow : DarkWindow
             Render();
         };
         var create = new Button { Content = "Criar chave", Style = (Style)Resources["Action"], Margin = new Thickness(8, 0, 0, 0) };
-        create.Click += (_, _) => Process.Start(new ProcessStartInfo(provider.Signup) { UseShellExecute = true });
+        create.Click += (_, _) => _app.Island.FetchKey(provider);
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(key);
         row.Children.Add(save);
