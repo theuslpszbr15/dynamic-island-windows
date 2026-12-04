@@ -94,6 +94,7 @@ public partial class IslandWindow
         PublishPhoneSessions();
         PublishPhoneTray();
         _phone.PublishJarvisHistory(JarvisHistory);
+        PublishClipHistory();
         ApplyPhoneUsb();
 #if DEBUG
         // End-to-end tests of the phone app read the pairing link from a file instead of scanning the QR code.

@@ -455,7 +455,26 @@ public sealed partial class PhoneLink : IDisposable
     /// <summary>"Achar o celular": the phones ring loudly (even on silent) until someone stops them there.</summary>
     public void PublishRing() => Broadcast("""{"type":"ring"}""");
 
-    string? _jarvisHistory;
+    string? _jarvisHistory, _clipHistory;
+
+    /// <summary>The PC's clipboard history (newest first, pinned ones first) for the phone's "Copiados do PC"; kept for
+    /// phones that connect later. An empty list clears it on the phones.</summary>
+    public void PublishClipHistory(IEnumerable<string> texts)
+    {
+        var items = new JsonArray();
+        var size = 0;
+        foreach (var text in texts.Take(40))
+        {
+            var cut = Cut(text, MaxClipChars);
+            size += Encoding.UTF8.GetByteCount(cut) + 8;
+            if (size > MaxHistoryBytes) break;
+            items.Add(cut);
+        }
+        var line = new JsonObject { ["type"] = "clipHistory", ["items"] = items }.ToJsonString();
+        if (line == _clipHistory) return;
+        _clipHistory = line;
+        Broadcast(line);
+    }
 
     /// <summary>The Jarvis conversation (oldest first), for the phone's Jarvis tab; sent again to each phone that connects.</summary>
     public void PublishJarvisHistory(IReadOnlyList<(bool User, string Text)> turns)
@@ -606,6 +625,7 @@ public sealed partial class PhoneLink : IDisposable
             await peer.SendAsync(_sessions);
             await peer.SendAsync(_tray);
             if (_jarvisHistory != null) await peer.SendAsync(_jarvisHistory);
+            if (_clipHistory != null) await peer.SendAsync(_clipHistory);
             if (_pcState != null) await peer.SendAsync(_pcState);
             if (_filter is { } filter) await peer.SendAsync(filter);
             List<string> pending;

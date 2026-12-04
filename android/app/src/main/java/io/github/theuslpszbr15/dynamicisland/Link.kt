@@ -47,6 +47,8 @@ data class LinkUi(
     val ringing: Boolean = false,
     /** Why the PC's virtual game controller doesn't work (no driver, switched off), or null. */
     val padProblem: String? = null,
+    /** The PC's clipboard history, newest first (PC 1.9.41 and later; null: the PC didn't send it). */
+    val pcClips: List<String>? = null,
 )
 
 /** What the UI and the notifications show; the service feeds it, the UI answers through it. */

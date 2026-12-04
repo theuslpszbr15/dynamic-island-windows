@@ -200,6 +200,10 @@ class LinkClient(
                     val turns = parseHistory(list)
                     Link.update { it.copy(pcJarvis = turns) }
                 }
+                "clipHistory" -> o.optJSONArray("items")?.let { list ->
+                    val clips = (0 until minOf(list.length(), 40)).map { list.optString(it).take(MAX_CLIP) }.filter { it.isNotEmpty() }
+                    Link.update { it.copy(pcClips = clips) }
+                }
             }
         }
     }

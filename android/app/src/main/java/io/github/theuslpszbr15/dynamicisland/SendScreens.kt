@@ -235,7 +235,8 @@ fun HistoryTab(records: List<TransferRecord>, state: LinkUi) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(Modifier.padding(top = 4.dp, bottom = 10.dp).fillMaxWidth().background(SCard, RoundedCornerShape(14.dp))
             .horizontalScroll(rememberScrollState()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            listOf("Recebidos", "Enviados", if (waiting > 0) "Pendentes ($waiting)" else "Pendentes", "Imagens", "Vídeos")
+            listOf("Recebidos", "Enviados", if (waiting > 0) "Pendentes ($waiting)" else "Pendentes", "Imagens", "Vídeos", "Copiados do PC")
+                .take(if (state.pcClips != null) 6 else 5)
                 .forEachIndexed { i, label ->
                     Box(
                         Modifier.height(38.dp)
@@ -248,7 +249,7 @@ fun HistoryTab(records: List<TransferRecord>, state: LinkUi) {
                     }
                 }
         }
-        if (selected.isNotEmpty() && segment != 2) {
+        if (selected.isNotEmpty() && segment != 2 && segment != 5) {
             val all = if (segment == 3 || segment == 4) media.map { it.uri } else shown.map(History::key)
             SelectionBar(selected.size, allSelected = selected.containsAll(all),
                 onAll = { selected = if (selected.containsAll(all)) emptySet() else all.toSet() },
@@ -258,6 +259,7 @@ fun HistoryTab(records: List<TransferRecord>, state: LinkUi) {
         }
         when (segment) {
             2 -> PendingList(state, mine, Modifier.weight(1f))
+            5 -> PcClipList(state.pcClips.orEmpty(), Modifier.weight(1f))
             3, 4 -> MediaGrid(media, videos = segment == 4, modifier = Modifier.weight(1f), selected = selected, onSelect = ::toggle)
             else -> RecordList(shown, sent, ready, context, scope, Modifier.weight(1f), selected, ::toggle,
                 onDelete = { record -> selected = setOf(History.key(record)); confirmDelete = true }) { confirmClear = true }
@@ -392,6 +394,30 @@ private fun RecordRow(
             Spacer(Modifier.weight(1f))
             if (!record.sent && record.uris.isNotEmpty()) TextButton(onClick = onDelete) { Text("Apagar", color = SRed) }
             TextButton(onClick = onRemove) { Text("Tirar", color = SMuted) }
+        }
+    }
+}
+
+/** The PC's clipboard history: a tap copies it here. */
+@Composable
+private fun PcClipList(clips: List<String>, modifier: Modifier) {
+    val context = LocalContext.current
+    if (clips.isEmpty()) {
+        Text("Nada copiado no PC ainda. O que você copiar lá aparece aqui (com o histórico e a área de transferência ligados no PC).",
+            color = SMuted, fontSize = 14.sp, modifier = modifier)
+        return
+    }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(clips) { text ->
+            Row(Modifier.fillMaxWidth().background(SCard, RoundedCornerShape(14.dp))
+                .clickable {
+                    FileReceiver.copy(context, text)
+                    Toast.makeText(context, "Copiado", Toast.LENGTH_SHORT).show()
+                }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(preview(text), color = Color.White, fontSize = 14.5.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+                Text("Copiar", color = SMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp))
+            }
         }
     }
 }

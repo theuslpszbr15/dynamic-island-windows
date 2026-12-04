@@ -21,8 +21,16 @@ public partial class IslandWindow
             if (_clips != null) return _clips;
             _clips = new ClipboardHistory();
             _clips.Changed += () => { if (_expanded && _page == PageClipboard) UpdateClipboardUi(); };
+            _clips.Changed += PublishClipHistory;
             return _clips;
         }
+    }
+
+    /// <summary>The history on the phone too, while clipboard sharing is on (off: the phones' copy is cleared).</summary>
+    void PublishClipHistory()
+    {
+        if (_phone?.Running != true) return;
+        _phone.PublishClipHistory(_settings.PhoneClipboard && _settings.ClipboardHistory ? Clips.Items.Select(i => i.Text) : []);
     }
 
     bool CanSendClipToPhone => _settings.PhoneLink && _phone?.Running == true && _phone.ConnectedPhones > 0;
