@@ -1258,7 +1258,8 @@ public partial class IslandWindow : Window
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
                 BeginTime = TimeSpan.FromMilliseconds(i * 70),
             };
-            Timeline.SetDesiredFrameRate(bounce, 30);
+            // every frame of the layered window is drawn by the CPU: small bars look the same at 20 fps
+            Timeline.SetDesiredFrameRate(bounce, 20);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, bounce);
         }
     }
@@ -1419,7 +1420,8 @@ public partial class IslandWindow : Window
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
         };
-        Timeline.SetDesiredFrameRate(pulse, 30);
+        // a slow breath can run for hours while an agent waits: 15 fps is enough for it
+        Timeline.SetDesiredFrameRate(pulse, 15);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
     }

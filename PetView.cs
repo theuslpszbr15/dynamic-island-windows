@@ -548,8 +548,9 @@ public sealed class PetView : Canvas
         var x = length < 1 ? 0 : toCursor.X / length * reach;
         var y = length < 1 ? 0 : toCursor.Y / length * reach * 0.7;
         if (_base == Mood.Working && _shown == Mood.Working) y = 0.9;
-        _look.X = x;
-        _look.Y = y;
+        // a few eye positions only: each change redraws the island on the CPU, and the cursor moves all day
+        _look.X = Math.Round(x * 3) / 3;
+        _look.Y = Math.Round(y * 3) / 3;
     }
 
     public void React(Mood mood, double seconds)
