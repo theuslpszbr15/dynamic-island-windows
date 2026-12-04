@@ -127,6 +127,15 @@ public class HardeningTests
     }
 
     [Fact]
+    public void ReadsAPagesTextWithoutScriptsOrMenus()
+    {
+        var html = "<html><head><title>Como economizar &amp; viver</title><style>p{}</style><script>var x=1</script></head>" +
+                   "<body><nav>Início Sobre</nav><h1>Como economizar &amp; viver</h1><p>Desligue   aparelhos\n da tomada.</p><footer>©</footer></body></html>";
+        Assert.Equal("Como economizar & viver Desligue aparelhos da tomada.", BrowserTabs.PageText(html));
+        Assert.Equal("Sem título. Texto", BrowserTabs.PageText("<title>Sem título</title><p>Texto</p>"));
+    }
+
+    [Fact]
     public void OnlyTheNewestCrashDumpsAreKeptAndNewOnesAreReported()
     {
         var folder = Path.Combine(Path.GetTempPath(), "di-crash-" + Guid.NewGuid().ToString("N")[..8]);

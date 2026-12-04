@@ -694,6 +694,8 @@ public sealed partial class SettingsWindow : DarkWindow
             Toggle("Modo foco no timer", "Enquanto o timer (Pomodoro) corre, as notificações do Windows esperam e os minutos contam como foco. " +
                    "No fim, a ilha mostra quanto você focou no dia e na semana.",
                 S.FocusMode, v => { S.FocusMode = v; S.Save(); }),
+            Toggle("Tocar a música quando o foco começar", "Um toque no timer segura os avisos e solta a música do último player que você usou.",
+                S.FocusMusic, v => { S.FocusMusic = v; S.Save(); }),
             Row($"Hoje: {Min(focusToday)} · últimos 7 dias: {Min(focusWeek)}", "Conta o tempo dos timers que você termina ou para.", null)));
 
         page.Children.Add(AgendaCard());

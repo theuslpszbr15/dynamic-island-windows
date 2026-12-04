@@ -105,6 +105,9 @@ public sealed class IslandSettings
     public bool OutlookCalendar { get; set; } = true;
     /// <summary>While the timer runs, Windows notifications wait and the minutes count as focus.</summary>
     public bool FocusMode { get; set; } = true;
+
+    /// <summary>Starting a timer in focus mode also plays the music (the player last used).</summary>
+    public bool FocusMusic { get; set; }
     /// <summary>Focused minutes per day (yyyy-MM-dd), the last 30 days.</summary>
     public Dictionary<string, int> FocusLog { get; set; } = [];
     /// <summary>Jarvis's shortcut: "hold" = hold to talk (a tap opens the chat box), "text" = always the chat box.</summary>

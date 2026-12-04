@@ -65,6 +65,12 @@ public partial class IslandWindow
             _jarvisTarget = front;
     }
 
+    Task<string?> IJarvisHost.BrowserUrlAsync()
+    {
+        var target = _jarvisTarget;
+        return Task.Run(() => BrowserTabs.Windows(target).Select(BrowserTabs.AddressOf).FirstOrDefault(u => u != null));
+    }
+
     async Task<string?> IJarvisHost.ReadScreenAsync()
     {
         if (Native.IsInputDesktopLocked()) return "(a tela do PC está bloqueada; não há nada para ler até o usuário desbloquear)";

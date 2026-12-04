@@ -23,6 +23,8 @@ public interface IJarvisHost
     Task<bool> ConfirmScriptAsync(string description, string code);
     /// <summary>The text on the window the person was looking at when they called Jarvis (OCR); null when unreadable.</summary>
     Task<string?> ReadScreenAsync();
+    /// <summary>The address open in the browser the person was using (or any open browser); null when there is none.</summary>
+    Task<string?> BrowserUrlAsync() => Task.FromResult<string?>(null);
     /// <summary>The enabled plugins' tools, in the model's function format (started on first use).</summary>
     Task<JsonArray> PluginToolsAsync();
     /// <summary>Runs a plugin tool; null when <paramref name="name"/> isn't one.</summary>
@@ -173,7 +175,7 @@ public sealed class JarvisBrain
     // tools that only look: if the answer is cut off, they needn't be reported as done
     static readonly HashSet<string> ReadOnlyTools =
     [
-        "hora_data", "ler_notas", "listar_pasta", "ler_arquivo", "ver_tela", "clima", "cotacao", "achar_arquivo", "pesquisar", "ler_pagina",
+        "hora_data", "ler_notas", "listar_pasta", "ler_arquivo", "ver_tela", "clima", "cotacao", "achar_arquivo", "pesquisar", "ler_pagina", "ler_pagina_aberta",
     ];
 
     /// <summary>The limit came after some tools already ran: say what was done (so nobody asks again) and keep it in the
@@ -751,6 +753,8 @@ public sealed class JarvisBrain
         Tool("criar_pasta", "Cria uma pasta na área de trabalho.", new() { ["nome"] = Str() }, "nome"),
         Tool("listar_pasta", "Lista arquivos de uma pasta dentro do usuário (ex: Desktop, Downloads).", new() { ["caminho"] = Str() }),
         Tool("ler_arquivo", "Lê um arquivo de texto dentro da pasta do usuário.", new() { ["caminho"] = Str() }, "caminho"),
+        Tool("ler_pagina_aberta", "Lê o texto da página aberta no navegador (Chrome, Edge, Firefox…) para resumir, explicar ou " +
+            "responder sobre ela. Use quando o usuário disser 'resume essa página', 'o que diz esse site', 'esse artigo'."),
         Tool("status_pc", "Mostra uso de RAM e espaço livre em disco."),
         Tool("ver_tela", "Lê o texto da janela que o usuário está olhando (erros, mensagens, páginas)."),
         Tool("tirar_print", "Tira um print da tela em que o usuário está (sem a ilha), salva em Capturas de tela, copia e mostra no Chat. " +
@@ -865,6 +869,7 @@ public sealed class JarvisBrain
                 "criar_pasta" => CreateFolder(S("nome")),
                 "listar_pasta" => ListFolder(S("caminho")),
                 "ler_arquivo" => ReadFile(S("caminho")),
+                "ler_pagina_aberta" => await ReadOpenPage(),
                 "status_pc" => PcStatus(),
                 "ver_tela" => await _host.ReadScreenAsync() is { Length: > 0 } screen
                     ? "Texto na tela:\n" + (screen.Length > 3000 ? screen[..3000] : screen) : "Não consegui ler a tela.",
@@ -1251,6 +1256,34 @@ public sealed class JarvisBrain
     }
 
     static readonly HashSet<string> TextFiles = [".txt", ".md", ".py", ".json", ".csv", ".log", ".lua", ".luau", ".js", ".html", ".css", ".ini", ".cs", ".xml"];
+
+    /// <summary>The text of the page open in the browser (fetched again here, so a page behind a login shows its public part).</summary>
+    async Task<string> ReadOpenPage()
+    {
+        if (DryRun) return "Página: https://exemplo.com/artigo\nComo economizar energia em casa. Desligue aparelhos da tomada, troque lâmpadas por LED e use a máquina de lavar cheia.";
+        if (await _host.BrowserUrlAsync() is not { } url) return "Não achei um navegador aberto com uma página. Peça para o usuário abrir a página.";
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) DynamicIsland");
+            request.Headers.AcceptLanguage.ParseAdd("pt-BR,pt;q=0.9,en;q=0.8");
+            using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel.Token);
+            if (!response.IsSuccessStatusCode) return $"A página {url} não abriu daqui ({(int)response.StatusCode}). Use ver_tela para ler o que está na tela.";
+            if (response.Content.Headers.ContentType?.MediaType is { } type && !type.Contains("html") && !type.StartsWith("text/"))
+                return $"A página {url} não é texto ({type}). Use ver_tela.";
+            var buffer = new char[1_500_000];
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancel.Token));
+            var read = await reader.ReadBlockAsync(buffer, cancel.Token);
+            var text = BrowserTabs.PageText(new string(buffer, 0, read));
+            if (text.Length < 80) return $"A página {url} veio quase vazia (deve precisar de login ou JavaScript). Use ver_tela.";
+            return $"Página: {url}\n" + (text.Length > 6000 ? text[..6000] + "…" : text);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            return $"Não consegui abrir {url} daqui. Use ver_tela para ler o que está na tela.";
+        }
+    }
 
     static string ReadFile(string path)
     {

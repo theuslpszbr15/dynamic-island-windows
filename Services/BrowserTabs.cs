@@ -26,6 +26,60 @@ public static partial class BrowserTabs
 
     public static bool IsBrowser(string processName) => Browsers.Contains(processName);
 
+    /// <summary>The address in a browser window's address bar (http/https only), or null.</summary>
+    public static string? AddressOf(IntPtr window)
+    {
+        try
+        {
+            var edits = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+            foreach (AutomationElement edit in edits)
+            {
+                if (!edit.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern)) continue;
+                var value = ((ValuePattern)pattern).Current.Value?.Trim() ?? "";
+                if (value.Length == 0 || value.Contains(' ')) continue;
+                if (!value.StartsWith("http", StringComparison.OrdinalIgnoreCase)) value = "https://" + value;
+                if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host.Contains('.'))
+                    return uri.AbsoluteUri;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    /// <summary>The browser windows, front-most first (the window the person was on comes first when it is one).</summary>
+    public static IEnumerable<IntPtr> Windows(IntPtr preferred)
+    {
+        if (preferred != IntPtr.Zero && IsBrowser(ProcessName(preferred))) yield return preferred;
+        foreach (var name in Browsers)
+            foreach (var process in Process.GetProcessesByName(name))
+                foreach (var hwnd in Native.TopLevelWindows(process.Id))
+                    if (hwnd != preferred && Native.IsWindowVisibleNow(hwnd)) yield return hwnd;
+    }
+
+    static string ProcessName(IntPtr window)
+    {
+        try { using var p = Process.GetProcessById(Native.ProcessOf(window)); return p.ProcessName; }
+        catch { return ""; }
+    }
+
+    [GeneratedRegex(@"<(head|title|script|style|noscript|svg|nav|footer|header)[\s\S]*?</\1>", RegexOptions.IgnoreCase)]
+    private static partial Regex Hidden();
+
+    [GeneratedRegex(@"<[^>]+>")]
+    private static partial Regex Tag();
+
+    /// <summary>The readable text of a page's HTML, squeezed.</summary>
+    public static string PageText(string html)
+    {
+        var title = Regex.Match(html, @"<title[^>]*>([\s\S]*?)</title>", RegexOptions.IgnoreCase).Groups[1].Value;
+        var text = Tag().Replace(Hidden().Replace(html, " "), " ");
+        text = System.Net.WebUtility.HtmlDecode(text);
+        text = Regex.Replace(text, @"\s+", " ").Trim();
+        title = System.Net.WebUtility.HtmlDecode(Regex.Replace(title, @"\s+", " ")).Trim();
+        return title.Length > 0 && !text.StartsWith(title, StringComparison.Ordinal) ? title + ". " + text : text;
+    }
+
     public static string? PlayingTabTitle(string processName)
     {
         try

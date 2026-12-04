@@ -86,6 +86,9 @@ public partial class IslandWindow
         _countdownTimer.Start();
         CountdownTick();
         Retarget();
+        // one tap = focus: the music the person last played starts too (if it isn't already)
+        if (_settings.FocusMode && _settings.FocusMusic && _mediaSnap?.IsPlaying != true && !SnapshotMode)
+            _ = _media.PlayAsync(true, TimeSpan.FromSeconds(12));
     }
 
     void StopTimer()
