@@ -492,10 +492,10 @@ public sealed class JarvisBrain
                 continue;
             }
             response.EnsureSuccessStatusCode();
-            var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancel));
+            var json = ParseAnswer(await response.Content.ReadAsStringAsync(cancel), provider.Name, model);
             if (json?["choices"]?[0]?["message"] is not JsonObject message)
             {
-                if (provider == AiProviders.Groq) throw new InvalidDataException("Resposta vazia da Groq.");
+                if (provider == AiProviders.Groq && json != null) throw new InvalidDataException("Resposta vazia da Groq.");
                 continue;
             }
             if (LastProvider != provider.Name) Log.Warn("JarvisBrain", $"respondendo pela {provider.Name} ({model})");
@@ -512,6 +512,18 @@ public sealed class JarvisBrain
             return await CallAsync(messages, tools, cancel, lean, retries + 1);
         }
         throw new LimitException(wait);
+    }
+
+    /// <summary>The answer's JSON, or null (logged) when it isn't JSON: a network filter that answers "OK" in the
+    /// provider's place, an HTML error page.</summary>
+    internal static JsonNode? ParseAnswer(string body, string provider, string model)
+    {
+        try { return JsonNode.Parse(body); }
+        catch (JsonException)
+        {
+            Log.Warn("JarvisBrain", $"{provider} {model}: a resposta não é JSON ({body.Length} caracteres; algo na rede respondeu no lugar?)");
+            return null;
+        }
     }
 
     /// <summary>Just the error's code from an API's error body (the body can echo what the person asked).</summary>
@@ -648,7 +660,7 @@ public sealed class JarvisBrain
                 using var response = await Http.SendAsync(request);
                 if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound or HttpStatusCode.BadRequest) continue;
                 if (!response.IsSuccessStatusCode) break;
-                var json = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+                var json = ParseAnswer(await response.Content.ReadAsStringAsync(), provider.Name, model);
                 var text = json?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
                 if (string.IsNullOrWhiteSpace(text)) continue;
                 return Regex.Replace(text, "<think>.*?</think>", "", RegexOptions.Singleline).Trim();

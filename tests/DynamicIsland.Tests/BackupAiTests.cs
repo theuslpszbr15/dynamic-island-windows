@@ -71,6 +71,17 @@ public class BackupAiTests
     }
 
     [Fact]
+    public async Task AnAnswerThatIsNotJsonMovesOnToTheNextAi()
+    {
+        // a network filter answering "OK" in GitHub's place (seen on a company network)
+        var (answer, _) = await Ask((host, _) => host.Contains("groq") ? Limit(600)
+                : host.Contains("github") ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("OK") }
+                : Says("Respondi pela reserva."),
+            AiProviders.Groq, AiProviders.GitHub, AiProviders.Mistral);
+        Assert.Equal("Respondi pela reserva.", answer);
+    }
+
+    [Fact]
     public void ReadsHowLongTheLimitLasts()
     {
         Assert.Equal(37, JarvisBrain.RetryIn("""{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay": "37s"}]}}"""));
