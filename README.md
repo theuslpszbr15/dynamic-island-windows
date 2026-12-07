@@ -23,6 +23,23 @@ atrapalhar: os cliques passam por ela.
   <img src="docs/demo.gif" width="640" alt="Animação mostrando como a Dynamic Island funciona">
 </p>
 
+## Novidades da 1.9.41: como usar
+
+▶ <a href="docs/video/novidades-1941.mp4">Vídeo de 30 s com as novidades</a>
+
+| Novidade | Como pedir ou onde ver |
+|---|---|
+| **Pegar chave grátis** | Configurações → **Jarvis (IA)** → **Pegar chave grátis**. A página da Groq abre: crie a chave e copie (`Ctrl+C`). Nos próximos 15 minutos a ilha salva sozinha e mostra "Chave da Groq copiada". As IAs reservas (Gemini, OpenRouter…) têm o mesmo botão na mesma página. |
+| **Jarvis lê a página aberta** | Deixe o site na frente no Chrome, Edge ou Firefox, aperte `Ctrl+Alt+J` (ou diga **"Ei Jarvis"**) e peça: *"resume essa página"*, *"o que diz esse artigo?"*, *"quais preços aparecem aqui?"*. |
+| **Seu Ctrl+C no celular** | Configurações → **Celular** → ligue **Área de transferência junto com o celular**. No app Android: **Histórico** → **Copiados do PC**. Toque num item e ele fica copiado no celular. |
+| **Foco com música** | Configurações → **Produtividade** → Modo foco → ligue **Tocar a música quando o foco começar**. Depois ligue o timer: `Ctrl+Alt+T`, o timer da ilha ou *"Jarvis, timer de 25 minutos"*. Os avisos esperam e a música do último player começa. |
+| **Chaves copiadas protegidas** | Automático. Chave de API ou token copiado não entra no histórico nem vai para o celular. Se for chave de IA, a ilha mostra **Usar no Jarvis** para salvar com um clique. |
+| **Atualizações assinadas** | Automático. Para ver: Configurações → **Atualizações e sobre** → **Procurar agora**. Só instala se a assinatura do autor bater. |
+| **Mais leve** | Automático: a ilha parada usa cerca de metade do processador de antes. |
+
+> **Android:** o app agora é assinado com a chave própria do projeto. Quem já tinha precisa **desinstalar e instalar de
+> novo uma vez** e parear com o QR outra vez; depois disso as atualizações voltam a ir por cima.
+
 ## Tudo o que ela faz
 
 Grátis, código aberto (MIT), em português, sem conta e sem anúncio. Um executável, instala sem administrador e se

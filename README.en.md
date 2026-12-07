@@ -20,6 +20,23 @@ Free, open source (MIT), no account, no ads. One executable, installs without ad
   <a href="README.md">Português</a>
 </p>
 
+## New in 1.9.41: how to use it
+
+▶ <a href="docs/video/novidades-1941.mp4">30-second video of what's new</a> (the app's labels are in Portuguese, shown in quotes below)
+
+| Feature | How to ask or where to look |
+|---|---|
+| **Free AI key** | Settings → **Jarvis (IA)** → **"Pegar chave grátis"**. Groq's page opens: create a key and copy it (`Ctrl+C`). Within 15 minutes the island saves it by itself. Backup AIs (Gemini, OpenRouter…) have the same button on that page. |
+| **Jarvis reads the open page** | Keep the site in front in Chrome, Edge or Firefox, press `Ctrl+Alt+J` (or say **"Ei Jarvis"**) and ask *"resume essa página"* (summarize this page) or any question about it. |
+| **Your Ctrl+C on the phone** | Settings → **Celular** → turn on **"Área de transferência junto com o celular"**. In the Android app: **Histórico** → **"Copiados do PC"**. Tap an item to copy it on the phone. |
+| **Focus with music** | Settings → **Produtividade** → Focus mode → turn on **"Tocar a música quando o foco começar"**. Then start the timer (`Ctrl+Alt+T`, the island's timer or *"Jarvis, timer de 25 minutos"*): notifications wait and your last player starts. |
+| **Copied keys stay private** | Automatic. Copied API keys and tokens never enter the history or go to the phone; AI keys get a **"Usar no Jarvis"** button. |
+| **Signed updates** | Automatic. To check: Settings → **Atualizações e sobre** → **"Procurar agora"**. A version only installs if the author's signature matches. |
+| **Lighter** | Automatic: the idle island uses about half the CPU it used before. |
+
+> **Android:** the app is now signed with the project's own key. If you already had it, **uninstall and reinstall once**
+> and pair with the QR again; after that updates install over it as usual.
+
 ## What it does
 
 **On the PC**
