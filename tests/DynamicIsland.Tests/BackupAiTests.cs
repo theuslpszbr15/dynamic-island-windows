@@ -102,6 +102,28 @@ public class BackupAiTests
     }
 
     [Fact]
+    public async Task ARevokedKeyIsAnnouncedOnceAndABackupAnswers()
+    {
+        var refused = new List<string>();
+        void Seen(AiProvider p) => refused.Add(p.Name);
+        JarvisBrain.KeyReplaced(AiProviders.Groq);
+        JarvisBrain.KeyRefused += Seen;
+        try
+        {
+            HttpResponseMessage Revoked(string host, string _) =>
+                host.Contains("groq") ? new HttpResponseMessage(HttpStatusCode.Unauthorized) : Says("Respondi pela reserva.");
+            var (answer, _) = await Ask(Revoked, AiProviders.Groq, AiProviders.Gemini);
+            await Ask(Revoked, AiProviders.Groq, AiProviders.Gemini);
+            Assert.Equal("Respondi pela reserva.", answer);
+            Assert.Equal(["Groq"], refused);
+            Assert.True(JarvisBrain.WasRefused(AiProviders.Groq));
+            JarvisBrain.KeyReplaced(AiProviders.Groq);
+            Assert.False(JarvisBrain.WasRefused(AiProviders.Groq));
+        }
+        finally { JarvisBrain.KeyRefused -= Seen; }
+    }
+
+    [Fact]
     public async Task ARetiredModelOrARefusedKeyMovesOnToTheNextOne()
     {
         var (answer, ai) = await Ask((host, model) => host switch

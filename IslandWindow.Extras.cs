@@ -267,7 +267,7 @@ public partial class IslandWindow
             KeySaved?.Invoke();
         }
         if (provider != null && DateTime.Now < ExpectKeyUntil) Save();
-        else if (provider != null && !AiProviders.HasKey(provider))
+        else if (provider != null && (!AiProviders.HasKey(provider) || JarvisBrain.WasRefused(provider)))
             ShowInfo("\uE8D7", $"Chave da {provider.Name} copiada", "Usar no Jarvis", glyphColor: JarvisColor, action: Save, seconds: 10);
         else if (show) ShowInfo("\uE72E", "Chave copiada", "fora do histórico", glyphColor: JarvisColor, seconds: 2.5);
     }
@@ -281,6 +281,11 @@ public partial class IslandWindow
         ExpectKeyUntil = DateTime.Now.AddMinutes(15);
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(provider.Signup) { UseShellExecute = true }); } catch { }
     }
+
+    /// <summary>The saved key stopped working (revoked or expired): say so once and offer a new one.</summary>
+    void OnKeyRefused(AiProvider provider) => Dispatcher.BeginInvoke(() =>
+        ShowInfo("\uE8D7", $"A {provider.Name} recusou a chave do Jarvis", "Pegar nova", glyphColor: JarvisColor, seconds: 12,
+            action: () => FetchKey(provider)));
 
     /// <summary>Once, a little after the first start without any AI key: where to get one for free.</summary>
     async void OfferFreeKey()

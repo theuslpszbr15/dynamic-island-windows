@@ -199,6 +199,7 @@ public partial class IslandWindow : Window
         _ready = true;
         OfferDemo();
         OfferFreeKey();
+        JarvisBrain.KeyRefused += OnKeyRefused;
     }
 
     void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(PositionWindow);

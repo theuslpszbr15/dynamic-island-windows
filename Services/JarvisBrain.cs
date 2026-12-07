@@ -82,6 +82,15 @@ public sealed class JarvisBrain
     /// <summary>Who answered the last time ("Groq", "Google Gemini"…), for the island to say when a backup stepped in.</summary>
     public static string? LastProvider { get; private set; }
 
+    static readonly HashSet<string> Refused = [];
+
+    /// <summary>A provider stopped accepting its saved key (revoked or expired); raised once until a new key is saved.</summary>
+    public static event Action<AiProvider>? KeyRefused;
+
+    public static bool WasRefused(AiProvider provider) { lock (Refused) return Refused.Contains(provider.Name); }
+
+    public static void KeyReplaced(AiProvider provider) { lock (Refused) Refused.Remove(provider.Name); }
+
     readonly IJarvisHost _host;
     readonly Func<string> _name;
     List<string> _facts = [];
@@ -482,6 +491,9 @@ public sealed class JarvisBrain
             {
                 Log.Warn("JarvisBrain", $"{provider.Name}: recusou a chave ({(int)response.StatusCode})");
                 if (provider == AiProviders.Groq) refused = true;
+                bool first;
+                lock (Refused) first = Refused.Add(provider.Name);
+                if (first) KeyRefused?.Invoke(provider);
                 break; // the other models of this provider would refuse it too
             }
             // a model the provider retired

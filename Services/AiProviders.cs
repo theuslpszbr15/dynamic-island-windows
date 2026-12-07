@@ -73,6 +73,7 @@ public static class AiProviders
         if (!LooksLikeKey(p, key)) return false;
         Directory.CreateDirectory(IslandSettings.Folder);
         AtomicFile.WriteAllBytes(KeyFile(p), ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Purpose(p), DataProtectionScope.CurrentUser), backup: false);
+        JarvisBrain.KeyReplaced(p);
         return true;
     }
 
