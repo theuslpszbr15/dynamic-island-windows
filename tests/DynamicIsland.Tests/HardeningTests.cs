@@ -126,6 +126,15 @@ public class HardeningTests
         Assert.Null(Updater.SignedHash(sums, "nada", "DynamicIsland-Leve.exe", pub));
     }
 
+    [Theory]
+    [InlineData("Consegui o print da tela e já marquei a linha 42 em vermelho.", true)]
+    [InlineData("Pronto, mandei o arquivo editado.", true)]
+    [InlineData("Abri o Spotify.", true)]
+    [InlineData("O dólar está cotado a R$ 5,68.", false)]
+    [InlineData("Para isso preciso da sua autorização para rodar o script.", false)]
+    public void AnAnswerThatClaimsAnActionIsCaught(string answer, bool claims) =>
+        Assert.Equal(claims, JarvisBrain.ClaimsAction(answer));
+
     [Fact]
     public void ReadsAPagesTextWithoutScriptsOrMenus()
     {

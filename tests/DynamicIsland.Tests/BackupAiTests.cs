@@ -82,6 +82,17 @@ public class BackupAiTests
     }
 
     [Fact]
+    public async Task ClaimingAnActionWithoutAToolGetsAnotherTry()
+    {
+        var calls = 0;
+        var (answer, ai) = await Ask((_, _) => ++calls == 1 ? Says("Consegui o print e já marquei o erro em vermelho.")
+                : Says("Ainda não tirei o print. Quer que eu tire agora?"),
+            AiProviders.Groq);
+        Assert.Equal("Ainda não tirei o print. Quer que eu tire agora?", answer);
+        Assert.Equal(2, ai.Asked.Count);
+    }
+
+    [Fact]
     public void ReadsHowLongTheLimitLasts()
     {
         Assert.Equal(37, JarvisBrain.RetryIn("""{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay": "37s"}]}}"""));

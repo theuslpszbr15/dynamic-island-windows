@@ -331,6 +331,7 @@ public sealed class JarvisBrain
             var lean = false;
             _sent.Clear();
             var ran = new Dictionary<string, string>();
+            var nudged = false;
             for (var step = 0; step < MaxSteps; step++)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -348,6 +349,13 @@ public sealed class JarvisBrain
                 if (calls is not { Count: > 0 })
                 {
                     var answer = Clean(message["content"]?.GetValue<string>() ?? "");
+                    if (!nudged && did.Count == 0 && ClaimsAction(answer))
+                    {
+                        nudged = true;
+                        messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = answer });
+                        messages.Add(new JsonObject { ["role"] = "user", ["content"] = Unbacked });
+                        continue;
+                    }
                     if (answer.Length == 0) answer = "Pronto.";
                     if (_sent.Count > 0) answer += "\n" + string.Join("\n", _sent.Distinct().Select(p => Attachment + p));
                     turn.Add(new JsonObject { ["role"] = "assistant", ["content"] = answer });
@@ -415,6 +423,16 @@ public sealed class JarvisBrain
             _busy.Release();
         }
     }
+
+    // the model sometimes says it did something (a print, a file) without calling any tool: it gets one chance to really do it
+    internal static bool ClaimsAction(string answer) =>
+        Regex.IsMatch(answer, @"\b(j[áa] )?(marquei|circulei|tirei|enviei|mandei|salvei|apaguei|abri|fechei|criei|escondi|editei|rodei|executei|" +
+                              @"instalei|agendei|liguei|desliguei|coloquei|copiei|movi|renomeei)\b|\bconsegui (o|a|fazer|tirar|enviar|mandar)\b",
+            RegexOptions.IgnoreCase);
+
+    const string Unbacked = "(Aviso do sistema, não do usuário) Você disse que fez algo, mas nenhuma ferramenta rodou neste pedido. " +
+                            "Se dá para fazer com as ferramentas, chame-as agora. Se já foi feito num pedido anterior, só confirme isso. " +
+                            "Se não dá, diga com honestidade o que não fez.";
 
     // only real browser work (fill, click, log in, download from a page) needs the plugin's tools; "abre o youtube" is abrir_site
     static bool NeedsPlugins(string text) =>
@@ -834,7 +852,8 @@ public sealed class JarvisBrain
                         "Use sempre que ele pedir para lembrar algo para sempre.", new() { ["fato"] = Str() }, "fato"),
         Tool("esquecer", "Apaga da memória permanente os fatos que contêm o trecho informado.", new() { ["trecho"] = Str() }, "trecho"),
         Tool("executar_script", "Executa um script PowerShell no PC do usuário. O usuário precisa ler e aprovar antes; use para tarefas que as " +
-                                "outras ferramentas não fazem. Retorna a saída do script.",
+                                "outras ferramentas não fazem. Nunca para prints ou imagens (use tirar_print e editar_print). Para mudar " +
+                                "um arquivo do usuário, grave uma cópia ao lado, a não ser que ele peça para alterar o original. Retorna a saída do script.",
             new() { ["codigo"] = Str(), ["descricao"] = Str("O que o script faz, em uma frase simples") }, "codigo", "descricao"),
     ];
 
@@ -1574,7 +1593,10 @@ public sealed class JarvisBrain
         var allowed = System.Windows.Application.Current?.Dispatcher is { } ui
             ? await ui.InvokeAsync(() => _host.ConfirmScriptAsync(description, code)).Task.Unwrap()
             : await _host.ConfirmScriptAsync(description, code);
-        if (!allowed) return "O usuário NÃO autorizou a execução. Nada foi executado.";
+        if (!allowed)
+            return "O usuário clicou em Não (ou fechou) a janela de permissão. Nada foi executado. Se ele disser que autoriza, " +
+                   "chame executar_script de novo: a janela aparece outra vez e ele clica em Permitir.";
+        if (DryRun) return "Código de saída: 0\n(teste) O usuário permitiu; na simulação o script não roda de verdade e não tem saída.";
         var start = new ProcessStartInfo("powershell.exe")
         {
             WorkingDirectory = Home, UseShellExecute = false, CreateNoWindow = true,

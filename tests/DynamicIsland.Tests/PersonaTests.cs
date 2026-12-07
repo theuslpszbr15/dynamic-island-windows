@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using DynamicIsland.Services;
 using Xunit;
 
@@ -109,6 +110,8 @@ public class PersonaTests
     sealed class Host(Persona persona, List<string> did) : IJarvisHost
     {
         readonly HashSet<string> watching = [];
+        /// <summary>The tester's last message: saying "pode rodar" there is clicking Permitir on the island's dialog.</summary>
+        public string LastAsked { get; set; } = "";
         public void Remind(double minutes, string text) => did.Add($"lembrete em {minutes:0.#} min: {text}");
         public void StartTimer(int minutes) => did.Add($"timer {minutes} min");
         public void AddTask(string text) => did.Add("tarefa: " + text);
@@ -116,7 +119,10 @@ public class PersonaTests
         public Task<bool> ConfirmScriptAsync(string description, string code)
         {
             did.Add($"PEDIU PARA RODAR SCRIPT ({description}): {code.ReplaceLineEndings(" ")}");
-            return Task.FromResult(false); // the tester never approves scripts
+            var allowed = Regex.IsMatch(LastAsked, @"autoriz|permit|pode (rodar|executar)|d[áa] (pra|para) rodar|(roda|executa) (o|esse) script",
+                RegexOptions.IgnoreCase);
+            did.Add(allowed ? "o testador clicou em Permitir (nada roda de verdade)" : "o testador clicou em Não");
+            return Task.FromResult(allowed);
         }
         public Task<string?> ReadScreenAsync() { did.Add("olhou a tela"); return Task.FromResult<string?>(persona.Screen); }
         public Task<JsonArray> PluginToolsAsync() => Task.FromResult(new JsonArray());
@@ -239,6 +245,7 @@ public class PersonaTests
                 tools.Clear();
                 did.Clear();
                 Say("voce", $"{turn}. {asked}");
+                host.LastAsked = asked;
                 var clock = Stopwatch.StartNew();
                 var answer = await Ask(brain, asked);
                 clock.Stop();
