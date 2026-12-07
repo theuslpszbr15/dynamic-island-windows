@@ -127,6 +127,15 @@ public class HardeningTests
     }
 
     [Theory]
+    [InlineData("manda oi pro Thiago Santos no Slack", true)]
+    [InlineData("mande uma mensagem para Thiago santos \"OI\" no slack", true)]
+    [InlineData("envia no discord pro João que eu atraso 10 min", true)]
+    [InlineData("abre o Slack", false)]
+    [InlineData("manda oi pro Thiago no WhatsApp", false)]
+    public void SlackAndDiscordMessagesSkipTheSlowComputerUse(string text, bool chat) =>
+        Assert.Equal(chat, JarvisBrain.IsChatMessage(text));
+
+    [Theory]
     [InlineData("Consegui o print da tela e já marquei a linha 42 em vermelho.", true)]
     [InlineData("Pronto, mandei o arquivo editado.", true)]
     [InlineData("Abri o Spotify.", true)]
