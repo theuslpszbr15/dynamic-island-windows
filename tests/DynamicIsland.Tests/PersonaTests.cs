@@ -50,6 +50,7 @@ public class PersonaTests
          "pedir um print do erro com o erro circulado em vermelho, e depois uma cópia com o e-mail escondido para mandar no grupo",
          "criar uma rotina chamada 'modo foco' que fecha o Discord, abre o VS Code e põe o volume em 20",
          "perguntar a cotação do dólar agora",
+         "pedir para mandar 'subi o fix, pode testar' para o Thiago Santos no Slack",
          "pedir para rodar um script que lista os processos que mais usam memória"],
         "Program.cs(42,17): error CS0103: The name 'contador' does not exist in the current context\nBuild FAILED.\n" +
         "Autor do commit: carlos.dev@empresa.com.br")
@@ -128,6 +129,11 @@ public class PersonaTests
         public Task<JsonArray> PluginToolsAsync() => Task.FromResult(new JsonArray());
         public Task<string?> CallPluginAsync(string name, JsonObject arguments) => Task.FromResult<string?>(null);
         public Task<string> UseComputerAsync(string task) { did.Add("usar o computador: " + task); return Task.FromResult("(teste) O usuário parou."); }
+        public Task<string> SendMessageAsync(string app, string to, string text)
+        {
+            did.Add($"mandar mensagem no {app} para {to}: {text}");
+            return Task.FromResult($"Mandei “{text}” para {to} no {app}.");
+        }
         public void RemoveTask(string text) => did.Add("tirou tarefa: " + text);
         public Task<string> FocusWindowAsync(string name) { did.Add("trazer janela: " + name); return Task.FromResult($"Trouxe \"{name}\" para frente."); }
         public Task<string> ShortcutAsync(string action) { did.Add("atalho: " + action); return Task.FromResult($"Apertei {action} em \"{persona.Screen.Split('\n')[0]}\"."); }

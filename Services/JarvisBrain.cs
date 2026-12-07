@@ -31,6 +31,8 @@ public interface IJarvisHost
     Task<string?> CallPluginAsync(string name, JsonObject arguments);
     /// <summary>Mouse and keyboard on the person's screen for <paramref name="task"/>, under their watch; what happened.</summary>
     Task<string> UseComputerAsync(string task);
+    /// <summary>A message in a chat app (Slack, Discord) by its quick switcher, confirmed before it goes; what happened.</summary>
+    Task<string> SendMessageAsync(string app, string to, string text) => Task.FromResult("Mandar mensagem não está disponível aqui.");
     /// <summary>Takes back a task <see cref="AddTask"/> added.</summary>
     void RemoveTask(string text);
     /// <summary>Brings an open window (by title or app name) to the front; what happened.</summary>
@@ -287,9 +289,8 @@ public sealed class JarvisBrain
                      "abra com browser_navigate, leia com browser_snapshot e use as refs dele em browser_click e browser_type. " +
                      "usar_computador mexe no mouse e no teclado do PC de verdade: use só quando o usuário pedir para fazer algo na tela dele " +
                      "e nenhuma outra ferramenta resolver, e nunca para digitar senhas. " +
-                     "Mandar mensagem num app do PC (Slack, Teams, WhatsApp, Discord, Telegram) é com usar_computador: escreva a tarefa " +
-                     "com o app, a pessoa e o texto exato (ex.: 'no Slack, abrir a conversa com Thiago Santos pela busca Ctrl+K, digitar oi e " +
-                     "apertar Enter'). Nunca diga que não tem acesso ao app. " +
+                     "Mensagem no Slack ou no Discord do PC: mandar_mensagem (rápido, sem olhar a tela). Teams, WhatsApp ou Telegram: " +
+                     "usar_computador, com a tarefa detalhada (o app, a pessoa e o texto exato). Nunca diga que não tem acesso ao app. " +
                      "Para algo num horário que se repete ou num dia futuro ('todo dia às 18h me lembra', 'toda sexta às 9h abre o relatório') use agendar; " +
                      "lembrete é só para daqui a N minutos. Quando o usuário disser o nome de uma rotina dele (lista abaixo), faça os passos dela " +
                      "com as ferramentas, na ordem; para criar uma ('quando eu disser modo jogo, fecha o Chrome e abre a Steam') use criar_rotina. " +
@@ -830,6 +831,10 @@ public sealed class JarvisBrain
             new() { ["caminho"] = Str() }, "caminho"),
         Tool("usar_computador", "Controla o mouse e o teclado do PC para fazer uma tarefa na tela; o usuário acompanha, aprova e pode parar com Esc.",
             new() { ["tarefa"] = Str("O que fazer, em detalhes (ex.: 'no Spotify aberto, tocar a playlist Foco')") }, "tarefa"),
+        Tool("mandar_mensagem", "Manda uma mensagem no Slack ou no Discord do PC: abre a conversa pela busca do app (Ctrl+K), escreve e envia " +
+                                "depois que o usuário confirma. Para Teams, WhatsApp ou Telegram use usar_computador.",
+            new() { ["app"] = Enum("slack", "discord"), ["para"] = Str("A pessoa ou o canal, como aparece no app"), ["texto"] = Str("A mensagem exata") },
+            "app", "para", "texto"),
         Tool("volume", "Volume da música (do Spotify quando ele toca; senão o do Windows). Responde o nível em que ficou. " +
              "'definir' usa nivel (0 a 100); 'tirar_mudo' volta o som; 'mudo' silencia.",
             new() { ["acao"] = Enum("aumentar", "diminuir", "definir", "mudo", "tirar_mudo"), ["nivel"] = new JsonObject { ["type"] = "number", ["description"] = "Porcentagem para 'definir', de 0 a 100." } }, "acao"),
@@ -957,6 +962,7 @@ public sealed class JarvisBrain
                 "enviar_arquivo" => InsideHome(S("caminho")) is var file && File.Exists(file)
                     ? Sent(file, $"Mandei {Path.GetFileName(file)} no Chat. Não repita o caminho.") : $"Não existe o arquivo {S("caminho")}. Veja os nomes com listar_pasta.",
                 "usar_computador" => await _host.UseComputerAsync(S("tarefa")),
+                "mandar_mensagem" => await _host.SendMessageAsync(S("app"), S("para"), S("texto")),
                 _ => await _host.CallPluginAsync(name, a) ?? $"Ferramenta desconhecida: {name}",
             };
         }

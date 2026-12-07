@@ -153,6 +153,64 @@ public partial class IslandWindow : IJarvisHost
         return $"Apertei {shortcut.Name} em \"{title}\".";
     }
 
+    static readonly Dictionary<string, (string Exe, string Name)> ChatApps = new()
+    {
+        ["slack"] = ("slack", "Slack"), ["discord"] = ("discord", "Discord"),
+    };
+
+    async Task<string> IJarvisHost.SendMessageAsync(string app, string to, string text)
+    {
+        if (!ChatApps.TryGetValue(app.Trim().ToLowerInvariant(), out var chat))
+            return $"Ainda não mando mensagem direto no {app}: use usar_computador.";
+        to = to.Trim();
+        // a line break would be Enter, which sends
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"\s*[\r\n]+\s*", " ").Trim();
+        if (to.Length == 0 || text.Length == 0) return "Diga para quem e o que mandar.";
+        var windows = FindWindow(chat.Exe);
+        if (windows.Count == 0)
+        {
+            if (Jarvis.FindApp(chat.Name) is not { } installed) return $"O {chat.Name} não está aberto e não achei ele instalado.";
+            try { Process.Start(new ProcessStartInfo(installed.Target) { UseShellExecute = true }); }
+            catch (Exception ex) { return $"Não consegui abrir o {chat.Name}: {ex.Message}"; }
+            for (var i = 0; i < 30 && (windows = FindWindow(chat.Exe)).Count == 0; i++) await Task.Delay(500);
+            if (windows.Count == 0) return $"Abri o {chat.Name}, mas a janela não apareceu a tempo. Peça de novo daqui a pouco.";
+            await Task.Delay(3000);
+        }
+        var window = windows[0].Hwnd;
+        _jarvisWindow?.Close();
+        await Task.Delay(80);
+        if (!Native.BringForward(window)) return $"O Windows não deixou trazer o {chat.Name} para a frente.";
+        await Task.Delay(300);
+        RemoteInput.Combo(0x11, 0x4B); // Ctrl+K: the app's quick switcher
+        await Task.Delay(500);
+        RemoteInput.Text(to);
+        await Task.Delay(1200);
+        RemoteInput.Key("enter");
+        await Task.Delay(1000);
+        var title = Native.TitledWindows().FirstOrDefault(w => w.Hwnd == window).Title ?? "";
+        var first = to.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].TrimStart('@', '#');
+        var opened = System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(title, first,
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+        // the title didn't name the person: the person checks the chat before anything is typed
+        if (!opened && !DarkDialog.Ask(null, $"Conversa certa no {chat.Name}?", $"Procurei \"{to}\" e a janela mostra:\n{title}\n\nEscrever a mensagem aqui?", "Sim", "Não"))
+        {
+            Native.BringForward(window);
+            return $"Não escrevi nada: a conversa aberta não parecia ser a de {to}.";
+        }
+        if (!opened) { Native.BringForward(window); await Task.Delay(250); }
+        RemoteInput.Text(text);
+        if (_settings.ComputerUseApproval != "nunca")
+        {
+            await Task.Delay(150);
+            if (!DarkDialog.Ask(null, $"Enviar no {chat.Name}?", $"Para: {to}\n\n{text}", "Enviar", "Não"))
+                return $"Deixei a mensagem escrita na conversa com {to}, sem enviar.";
+            Native.BringForward(window);
+            await Task.Delay(250);
+        }
+        RemoteInput.Key("enter");
+        return $"Mandei “{text}” para {to} no {chat.Name}.";
+    }
+
     async Task<string?> IJarvisHost.TakeScreenshotAsync()
     {
         var target = _jarvisTarget;
