@@ -287,9 +287,6 @@ public sealed class JarvisBrain
                      "abra com browser_navigate, leia com browser_snapshot e use as refs dele em browser_click e browser_type. " +
                      "usar_computador mexe no mouse e no teclado do PC de verdade: use só quando o usuário pedir para fazer algo na tela dele " +
                      "e nenhuma outra ferramenta resolver, e nunca para digitar senhas. " +
-                     "Mandar mensagem num app do PC (Slack, Teams, WhatsApp, Discord, Telegram) é com usar_computador: escreva a tarefa " +
-                     "com o app, a pessoa e o texto exato (ex.: 'no Slack, abrir a conversa com Thiago Santos pela busca Ctrl+K, digitar oi e " +
-                     "apertar Enter'). Nunca diga que não tem acesso ao app. " +
                      "Para algo num horário que se repete ou num dia futuro ('todo dia às 18h me lembra', 'toda sexta às 9h abre o relatório') use agendar; " +
                      "lembrete é só para daqui a N minutos. Quando o usuário disser o nome de uma rotina dele (lista abaixo), faça os passos dela " +
                      "com as ferramentas, na ordem; para criar uma ('quando eu disser modo jogo, fecha o Chrome e abre a Steam') use criar_rotina. " +
