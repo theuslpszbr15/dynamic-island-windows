@@ -337,10 +337,7 @@ public sealed class JarvisBrain
             var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = SystemPrompt() } };
             // the plugins' tools are thousands of tokens: only sent when the request needs them (the free plan's per-minute cap)
             var plugins = NeedsPlugins(text) ? await _host.PluginToolsAsync() : [];
-            // a Slack/Discord message is mandar_mensagem (seconds); the small model otherwise reaches for usar_computador (minutes)
-            var chat = IsChatMessage(text);
-            var tools = new JsonArray([.. Tools.Where(t => !chat || ToolName(t) != "usar_computador").Select(t => t!.DeepClone()),
-                .. plugins.Select(t => t!.DeepClone())]);
+            var tools = new JsonArray([.. Tools.Select(t => t!.DeepClone()), .. plugins.Select(t => t!.DeepClone())]);
             var past = LastTurns(_history, TurnsSent);
             foreach (var m in past) messages.Add(m.DeepClone());
             messages.Add(turn[0].DeepClone());
@@ -357,7 +354,7 @@ public sealed class JarvisBrain
                 {
                     // the free plan caps tokens per request: drop the plugins' tools and the old turns
                     lean = true;
-                    tools = new JsonArray([.. Tools.Where(t => !chat || ToolName(t) != "usar_computador").Select(t => t!.DeepClone())]);
+                    tools = new JsonArray([.. Tools.Select(t => t!.DeepClone())]);
                     for (var i = 0; i < past.Count; i++) messages.RemoveAt(1);
                     message = await CallAsync(messages, tools, cancel, lean: true);
                 }
@@ -439,12 +436,6 @@ public sealed class JarvisBrain
             _busy.Release();
         }
     }
-
-    internal static bool IsChatMessage(string text) =>
-        Regex.IsMatch(text, @"\b(slack|discord)\b", RegexOptions.IgnoreCase) &&
-        Regex.IsMatch(text, @"\b(mand|envi|escrev|fal[ae]|diz|avis|respond|pergunt)", RegexOptions.IgnoreCase);
-
-    static string? ToolName(JsonNode? tool) => tool?["function"]?["name"]?.GetValue<string>();
 
     // the model sometimes says it did something (a print, a file) without calling any tool: it gets one chance to really do it
     internal static bool ClaimsAction(string answer) =>
