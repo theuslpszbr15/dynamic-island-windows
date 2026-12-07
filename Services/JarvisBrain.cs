@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -287,6 +287,9 @@ public sealed class JarvisBrain
                      "abra com browser_navigate, leia com browser_snapshot e use as refs dele em browser_click e browser_type. " +
                      "usar_computador mexe no mouse e no teclado do PC de verdade: use só quando o usuário pedir para fazer algo na tela dele " +
                      "e nenhuma outra ferramenta resolver, e nunca para digitar senhas. " +
+                     "Mandar mensagem num app do PC (Slack, Teams, WhatsApp, Discord, Telegram) é com usar_computador: escreva a tarefa " +
+                     "com o app, a pessoa e o texto exato (ex.: 'no Slack, abrir a conversa com Thiago Santos pela busca Ctrl+K, digitar oi e " +
+                     "apertar Enter'). Nunca diga que não tem acesso ao app. " +
                      "Para algo num horário que se repete ou num dia futuro ('todo dia às 18h me lembra', 'toda sexta às 9h abre o relatório') use agendar; " +
                      "lembrete é só para daqui a N minutos. Quando o usuário disser o nome de uma rotina dele (lista abaixo), faça os passos dela " +
                      "com as ferramentas, na ordem; para criar uma ('quando eu disser modo jogo, fecha o Chrome e abre a Steam') use criar_rotina. " +
@@ -608,12 +611,25 @@ public sealed class JarvisBrain
         return answer;
     }
 
+    // backups that also see images, after Groq's vision models
+    static readonly (AiProvider Provider, string Model)[] VisionBackups =
+        [(AiProviders.Gemini, "gemini-flash-latest"), (AiProviders.GitHub, "openai/gpt-4.1-mini")];
+
+    static IEnumerable<(string Url, string Key, string Model, string Who)> VisionCandidates()
+    {
+        var ready = AiProviders.Ready();
+        if (ready.FirstOrDefault(r => r.Provider == AiProviders.Groq) is { Key: { } groq })
+            foreach (var model in VisionModels) yield return (ApiUrl, groq, model, "Groq");
+        foreach (var (provider, model) in VisionBackups)
+            if (ready.FirstOrDefault(r => r.Provider == provider) is { Key: { } key })
+                yield return (provider.Url, key, model, provider.Name);
+    }
+
     static async Task<string?> VisionTextAsync(string system, string text, byte[] jpeg, int maxTokens, double temperature,
         CancellationToken cancel = default, int tries = 0)
     {
-        if (LoadKey() is not { } key) return null;
         VisionLimitWait = null;
-        foreach (var model in VisionModels)
+        foreach (var (url, key, model, who) in VisionCandidates().ToList())
             try
             {
                 var body = new JsonObject
@@ -633,7 +649,7 @@ public sealed class JarvisBrain
                         },
                     },
                 };
-                using var request = new HttpRequestMessage(HttpMethod.Post, ApiUrl) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+                using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
                 using var response = await Http.SendAsync(request, cancel);
                 if (response.StatusCode == HttpStatusCode.NotFound) continue;
@@ -645,24 +661,33 @@ public sealed class JarvisBrain
                     return await VisionTextAsync(system, text, jpeg, maxTokens, temperature, cancel, tries + 1);
                 }
                 if (response.StatusCode == HttpStatusCode.TooManyRequests)
-                    VisionLimitWait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1);
+                {
+                    var limit = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1);
+                    VisionLimitWait = VisionLimitWait is { } w && w < limit ? w : limit;
+                    Log.Warn("Vision", $"{who} {model}: no limite, tentando o próximo");
+                    continue;
+                }
                 if (!response.IsSuccessStatusCode)
                 {
-                    Log.Warn("Groq vision", $"{model}: HTTP {(int)response.StatusCode}");
-                    return null;
+                    Log.Warn("Vision", $"{who} {model}: HTTP {(int)response.StatusCode}");
+                    continue;
                 }
                 var content = JsonNode.Parse(await response.Content.ReadAsStringAsync())?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
-                if (content == null) return null;
+                if (content == null) continue;
                 // a thinking model may reason first
                 if (content.LastIndexOf("</think>", StringComparison.Ordinal) is var think and >= 0) content = content[(think + 8)..];
+                if (who != "Groq") Log.Warn("Vision", $"vendo pela {who} ({model})");
+                VisionLimitWait = null;
                 return content.Trim();
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException
+                                       || ex is TaskCanceledException && !cancel.IsCancellationRequested)
             {
-                Log.Error("Groq vision", ex);
-                return null;
+                // a network filter answering "OK", an offline backup: the next one gets a try
+                Log.Warn("Vision", $"{who} {model}: {ex.Message}");
             }
-        Log.Warn("Groq vision", "nenhum modelo de visão disponível");
+        if (cancel.IsCancellationRequested) return null;
+        Log.Warn("Vision", "nenhum modelo de visão respondeu");
         return null;
     }
 

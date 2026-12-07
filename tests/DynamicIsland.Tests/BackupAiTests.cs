@@ -102,6 +102,27 @@ public class BackupAiTests
     }
 
     [Fact]
+    public async Task SeeingTheScreenMovesOnWhenGroqIsAtTheLimit()
+    {
+        var ai = new FakeAi { Answer = (host, _) => host.Contains("groq") ? Limit(600) : Says("""{"acao":"concluir"}""") };
+        var http = JarvisBrain.Http;
+        JarvisBrain.Http = new HttpClient(ai);
+        AiProviders.ReadyOverride = [(AiProviders.Groq, "chave-falsa"), (AiProviders.Gemini, "chave-falsa")];
+        try
+        {
+            var json = await JarvisBrain.VisionJsonAsync("sistema", "o que fazer?", [1, 2, 3]);
+            Assert.Equal("concluir", json?["acao"]?.GetValue<string>());
+            Assert.Equal(["api.groq.com qwen/qwen3.8-27b", "api.groq.com meta-llama/llama-4-scout-17b-16e-instruct",
+                "generativelanguage.googleapis.com gemini-flash-latest"], ai.Asked);
+        }
+        finally
+        {
+            JarvisBrain.Http = http;
+            AiProviders.ReadyOverride = null;
+        }
+    }
+
+    [Fact]
     public async Task ARevokedKeyIsAnnouncedOnceAndABackupAnswers()
     {
         var refused = new List<string>();

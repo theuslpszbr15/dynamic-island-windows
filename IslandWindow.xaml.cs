@@ -354,6 +354,10 @@ public partial class IslandWindow : Window
     void Retarget()
     {
         var size = TargetSize();
+        // a page can change size while open (computer use ends): the content follows the shape
+        var page = ExpandedFor(_page);
+        ExpandedView.Width = page.Width;
+        ExpandedView.Height = page.Height;
         _w.Target = size.Width;
         _h.Target = size.Height;
         _top.Target = IsHandle || IsNotch ? 0 : 8;
