@@ -58,7 +58,7 @@ $out = Join-Path $env:TEMP "di-release-$version"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 foreach ($kind in 'full', 'leve') {
     Remove-Item obj\*_wpftmp*, *_wpftmp.csproj -Recurse -ErrorAction SilentlyContinue
-    $flags = if ($kind -eq 'full') { @('--self-contained', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=true') } else { @('--no-self-contained') }
+    $flags = @(if ($kind -eq 'full') { '--self-contained', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=true' } else { '--no-self-contained' })
     dotnet publish DynamicIsland.csproj -c Release -r win-x64 @flags -p:PublishSingleFile=true -p:DebugType=none -o "$out\$kind" --nologo -v q
     if ($LASTEXITCODE) { Fail "publish $kind falhou" }
 }
