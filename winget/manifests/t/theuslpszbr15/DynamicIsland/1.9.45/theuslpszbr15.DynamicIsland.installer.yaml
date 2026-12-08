@@ -1,12 +1,12 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: theuslpszbr15.DynamicIsland
-PackageVersion: 1.9.44
+PackageVersion: 1.9.45
 InstallerType: portable
 Commands:
 - dynamicisland
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/theuslpszbr15/dynamic-island-windows/releases/download/v1.9.44/DynamicIsland.exe
-  InstallerSha256: 3858462A4EFC8AA89CA9539A470EE31D093DB06325175B610D5A1C1DD2C70E25
+  InstallerUrl: https://github.com/theuslpszbr15/dynamic-island-windows/releases/download/v1.9.45/DynamicIsland.exe
+  InstallerSha256: 42765AF409CC40BA6F60986E780FB983B55CDA534E0564A07DC08E4953993596
 ManifestType: installer
 ManifestVersion: 1.6.0

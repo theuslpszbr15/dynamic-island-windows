@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 PackageIdentifier: theuslpszbr15.DynamicIsland
-PackageVersion: 1.9.44
+PackageVersion: 1.9.45
 PackageLocale: pt-BR
 Publisher: theuslpszbr15
 PublisherUrl: https://github.com/theuslpszbr15
@@ -21,6 +21,6 @@ Tags:
 - claude-code
 - productivity
 - android
-ReleaseNotesUrl: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.44
+ReleaseNotesUrl: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.45
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
