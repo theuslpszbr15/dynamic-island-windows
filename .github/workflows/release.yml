@@ -1,11 +1,9 @@
-name: Release
+name: Release build check
 
-# Publishing a tag vX.Y.Z builds DynamicIsland.exe, DynamicIsland-Leve.exe and DynamicIsland-Android.apk,
-# attaches them to the GitHub release with their sha256 digests and makes sure the notes carry
-# a `versionCode: N` line (the Windows app and the Android updater both read it).
-# Manual runs (workflow_dispatch) build and verify everything but never create a release.
-# It no longer runs on every tag: releases are published from the PC, with the APK signed by the project's key
-# (the ANDROID_* secrets are not set, so a tag run could only fail).
+# Builds and tests DynamicIsland.exe, DynamicIsland-Leve.exe and DynamicIsland-Android.apk on clean runners and keeps
+# them as artifacts. It never publishes: the island only installs a release whose SHA256SUMS.txt is signed
+# (SHA256SUMS.sig) by the release key, which lives only on the maintainer's PC. Releases are made with
+# tools/release.ps1, which builds, signs, uploads and then checks the published digests and signature.
 
 on:
   workflow_dispatch:
@@ -146,78 +144,3 @@ jobs:
           name: android
           path: dist/DynamicIsland-Android.apk
           if-no-files-found: error
-
-  release:
-    # only for pushed tags; manual runs stop after the builds above
-    if: needs.prepare.outputs.is_release == 'true'
-    needs: [prepare, windows, android]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
-      CODE: ${{ needs.prepare.outputs.version_code }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Verify files and compute digests
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd dist
-          for f in DynamicIsland.exe DynamicIsland-Leve.exe DynamicIsland-Android.apk; do
-            [ -s "$f" ] || { echo "::error::$f is missing from the build output"; exit 1; }
-          done
-          sha256sum DynamicIsland.exe DynamicIsland-Leve.exe DynamicIsland-Android.apk | tee SHA256SUMS.txt
-          [ "$(wc -l < SHA256SUMS.txt)" = 3 ] || { echo "::error::expected 3 digests"; exit 1; }
-      - name: Create or update the release (draft until verified)
-        shell: bash
-        run: |
-          set -euo pipefail
-          fence='```'
-          {
-            echo "versionCode: $CODE"
-            echo
-            echo "### sha256"
-            echo "$fence"
-            cat dist/SHA256SUMS.txt
-            echo "$fence"
-          } > mark.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            # a release made by hand for this tag: keep its notes, make sure the line is there
-            gh release view "$TAG" --json body --jq .body > body.md
-            if grep -Eiq 'version[[:space:]]*code[[:space:]]*[:=][[:space:]]*[0-9]+' body.md; then
-              grep -Eiq "version[[:space:]]*code[[:space:]]*[:=][[:space:]]*$CODE([^0-9]|$)" body.md \
-                || { echo "::error::existing notes carry a different versionCode than the APK ($CODE)"; exit 1; }
-            else
-              { cat body.md; echo; echo "versionCode: $CODE"; } > body2.md
-              gh release edit "$TAG" --notes-file body2.md
-            fi
-          else
-            gh release create "$TAG" --draft --title "$TAG" --generate-notes --notes-file mark.md
-          fi
-          gh release upload "$TAG" --clobber dist/DynamicIsland.exe dist/DynamicIsland-Leve.exe dist/DynamicIsland-Android.apk dist/SHA256SUMS.txt
-      - name: Publish and verify GitHub's digests
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh release edit "$TAG" --draft=false --latest
-          fail=0
-          json="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
-          for f in DynamicIsland.exe DynamicIsland-Leve.exe DynamicIsland-Android.apk; do
-            want="sha256:$(sha256sum "dist/$f" | cut -d' ' -f1)"
-            got="$(jq -r --arg n "$f" '.assets[] | select(.name==$n) | .digest // ""' <<<"$json")"
-            if [ "$got" != "$want" ]; then echo "::error::$f digest on the release is '${got:-none}', expected $want"; fail=1; fi
-          done
-          jq -r '.body' <<<"$json" | grep -Eiq "version[[:space:]]*code[[:space:]]*[:=][[:space:]]*$CODE([^0-9]|$)" \
-            || { echo "::error::release notes lack 'versionCode: $CODE'"; fail=1; }
-          if [ "$fail" != 0 ]; then
-            # never leave a half-checked release as "latest": the apps update from it
-            gh release edit "$TAG" --draft=true || true
-            exit 1
-          fi
-          echo "Release $TAG verified."

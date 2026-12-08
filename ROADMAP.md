@@ -1,30 +1,30 @@
 # Roadmap
 
-Estado em 29/11/2026: PC 1.9.32. O app Android continua com o número 1.5.11 até sair um APK assinado com a chave
-do projeto; as mudanças de Android abaixo já estão no código e entram nesse APK.
+Estado em 08/12/2026: PC **1.9.43**, app Android **1.5.16** (versionCode 28). O que já saiu está no
+[CHANGELOG.md](CHANGELOG.md).
 
-## Entrou na 1.9.32
+## Em desenvolvimento (não faz parte da versão atual)
 
-- Barras laterais de volume (só o Spotify) e brilho, no atalho `Ctrl+Alt+B`. Elas substituem a coluna de volume
-  que ficava na página de mídia da ilha.
-- Volume do Spotify: ao arrastar rápido, o último valor é o que vale.
-- Busca das Configurações mais rápida (o índice é montado uma vez por busca e a digitação espera uma pausa curta).
-- Android: erro ao criar a ilha flutuante não derruba o app; se a janela por cima da barra de status falhar, usa a
-  sobreposição comum, e o serviço fica em primeiro plano enquanto a ilha está ligada.
+- **Conversar com o Claude Code dentro da ilha** (aba Agentes): ainda não funciona como deveria. Hoje a ilha só mostra
+  o que os agentes fazem e responde Permitir/Negar; o Chat do Jarvis nas Configurações não muda.
 
-## Em desenvolvimento (fora desta versão)
+## Experimental (funciona, mas ainda sem teste amplo)
 
-- **Conversar com o Claude Code dentro da ilha** (aba Agentes): ainda não funciona como deveria e não faz parte
-  desta versão. O Chat do Jarvis nas Configurações não muda.
+- **Repasse público** (`wss://dynamic-island-relay.brendoribeiron.workers.dev`) para usar o celular fora de casa:
+  ainda falta um teste completo no 4G. Quem quiser garantia cria o próprio repasse.
+- **Jarvis usando o computador** (mouse e teclado): desligado por padrão, lento e sujeito ao limite grátis das IAs.
 
-## Para testar
+## Para testar antes de divulgar
 
+- Atualização automática de ponta a ponta: instalar a versão anterior e ver a nova entrar sozinha.
+- Android: instalação limpa, atualização por cima, pareamento por QR, Ctrl+C, arquivos e aprovação com a digital.
 - Barras de volume e brilho em monitores com escalas diferentes e em tela cheia.
-- Ilha do Android com o serviço de acessibilidade ligado, em celular de verdade.
+- winget (o manifesto do repositório ainda é o da 1.6.0) e o site (GitHub Pages).
 
 ## Ideias e pendências
 
-- Reaplicar o religamento automático do serviço de acessibilidade no Android.
+- Assinar o executável com certificado Authenticode (hoje o SmartScreen avisa na primeira vez).
 - Atualizações fora do GitHub (para o caso de o repositório ficar privado).
-- Relay público sem chave no QR: falta publicar e testar no 4G.
 - Playlists do Spotify pela Web API (OAuth).
+- Religamento automático do serviço de acessibilidade no Android.
+- Mandar mensagem no Slack/Teams pelo Jarvis (tentado em 07/12/2026 e retirado: lento e pouco confiável).

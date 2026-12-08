@@ -83,10 +83,17 @@ public static class Updater
         return http;
     }
 
+    /// <summary>Tests pretend to be an older version to exercise the real update path.</summary>
+    internal static Version? CurrentOverride;
+
+    /// <summary>Tests compare publishers against the island's exe, not the (Microsoft-signed) test host.</summary>
+    internal static string? CurrentExeOverride;
+
     public static Version Current
     {
         get
         {
+            if (CurrentOverride is { } pretend) return pretend;
             var v = typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0);
             return new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
         }
@@ -183,7 +190,7 @@ public static class Updater
         var path = Path.Combine(folder, $"DynamicIsland-{info.Version}.exe");
         await File.WriteAllBytesAsync(path, bytes);
 
-        if (!SamePublisher(Environment.ProcessPath, path))
+        if (!SamePublisher(CurrentExeOverride ?? Environment.ProcessPath, path))
         {
             try { File.Delete(path); } catch { }
             throw new InvalidDataException("A nova versão não tem a mesma assinatura digital desta.");

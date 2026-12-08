@@ -23,9 +23,9 @@ atrapalhar: os cliques passam por ela.
   <img src="docs/demo.gif" width="640" alt="Animação mostrando como a Dynamic Island funciona">
 </p>
 
-## Novidades da 1.9.41: como usar
+## Novidades recentes (1.9.41 a 1.9.43): como usar
 
-▶ <a href="docs/video/novidades-1941.mp4">Vídeo de 30 s com as novidades</a>
+▶ <a href="docs/video/novidades-1941.mp4">Vídeo de 30 s com as novidades</a> · histórico completo no [CHANGELOG.md](CHANGELOG.md)
 
 | Novidade | Como pedir ou onde ver |
 |---|---|
@@ -35,7 +35,8 @@ atrapalhar: os cliques passam por ela.
 | **Foco com música** | Configurações → **Produtividade** → Modo foco → ligue **Tocar a música quando o foco começar**. Depois ligue o timer: `Ctrl+Alt+T`, o timer da ilha ou *"Jarvis, timer de 25 minutos"*. Os avisos esperam e a música do último player começa. |
 | **Chaves copiadas protegidas** | Automático. Chave de API ou token copiado não entra no histórico nem vai para o celular. Se for chave de IA, a ilha mostra **Usar no Jarvis** para salvar com um clique. |
 | **Atualizações assinadas** | Automático. Para ver: Configurações → **Atualizações e sobre** → **Procurar agora**. Só instala se a assinatura do autor bater. |
-| **Mais leve** | Automático: a ilha parada usa cerca de metade do processador de antes. |
+| **Chave recusada** | Automático. Se a Groq (ou outra IA) parar de aceitar a sua chave, a ilha avisa uma vez com **Pegar nova**. |
+| **Mais leve** | Automático: com a ilha parada as animações desenham menos quadros. No PC do autor o uso caiu de ~9% para ~4% de um núcleo (Gerenciador de Tarefas, ilha parada com música); varia de máquina para máquina. |
 
 > **Android:** o app agora é assinado com a chave própria do projeto. Quem já tinha precisa **desinstalar e instalar de
 > novo uma vez** e parear com o QR outra vez; depois disso as atualizações voltam a ir por cima.
@@ -77,10 +78,12 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
   permanente** (como te chamar, suas preferências).
 - **Plugins (MCP):** qualquer servidor MCP vira ferramenta do Jarvis; o **navegador (Playwright)** já vem pronto para ele
   pesquisar, ler páginas e preencher formulários sozinho.
-- **Usa o computador por você:** olha a tela e mexe o mouse e o teclado, mostrando cada passo ao vivo na ilha. Para clicar
+- **Usa o computador por você** *(experimental, desligado por padrão)*: olha a tela e mexe o mouse e o teclado, mostrando cada passo ao vivo na ilha. Para clicar
   certo, numera os botões e caixas da janela (pelo próprio Windows) e escolhe pelo número. Travas: você aprova antes (cada ação ou só
   as importantes, como digitar, Enter, comprar, enviar, excluir), **Esc para tudo na hora**, a ilha mostra "Jarvis no
-  controle", ele **nunca digita em campo de senha** e para em 20 passos ou 5 minutos. Desligado até você ligar.
+  controle", ele **nunca digita em campo de senha** e para em 20 passos ou 5 minutos. É lento (cada passo manda um print
+  da tela para a IA) e o que estiver na tela pode tentar enganar a IA: veja [SECURITY.md](SECURITY.md).
+- Cada pedido ao Jarvis usa no máximo 14 rodadas de ferramentas (o uso do computador conta como uma, com os seus 20 passos).
 - **Parar** na ilha interrompe tudo na hora: o uso do computador, o pedido que ainda está pensando e a voz.
 - **Acha arquivos** pelo nome, pelo tipo, pela data ("a planilha que mexi semana passada") ou **pelo que está escrito
   dentro**, e mostra o resultado com link, prévia, Copiar e Celular.
@@ -107,7 +110,7 @@ atualiza sozinha (conferindo o SHA-256 de cada versão).
 
 **Com o celular (app Android incluso)**
 - Pareamento por QR, ligação cifrada (TLS com o certificado do PC fixado); funciona no Wi-Fi de casa e **de fora**
-  (4G, trabalho) por um repasse que só vê bytes cifrados.
+  (4G, trabalho) por um repasse que só vê bytes cifrados *(experimental: veja "Fora de casa" abaixo)*.
 - **Área de transferência** nos dois sentidos, **arquivos, fotos, vídeos e textos** entre PC e celular (estilo
   LocalSend), **ditar no celular e o texto aparecer no PC**, notificações do PC no celular. Na ilha, a página
   **Celular · enviar e receber** mostra o que chegou (Copiar, Mostrar) e manda arquivos ou o que está copiado.
@@ -163,17 +166,25 @@ Nada é obrigatório: sem chave e sem internet a ilha funciona e o Jarvis conver
   chaves (AppData, .ssh, .git, .env) e nunca roda um script sem você ler e permitir.
 - **Atualizações assinadas:** a ilha só instala uma versão nova se a lista de SHA-256 da release tiver a assinatura da
   chave do autor (que nunca sai do PC dele). Nem quem invadisse o GitHub conseguiria mandar uma versão falsa.
+- Detalhes (o que fica no PC, onde, como apagar, limites do Jarvis e como avisar de uma falha): [SECURITY.md](SECURITY.md).
+  O que ainda não está pronto: [ROADMAP.md](ROADMAP.md).
 
 ## Baixar
 
 Site: **[theuslpszbr15.github.io/dynamic-island-windows](https://theuslpszbr15.github.io/dynamic-island-windows/)** (dá para testar a ilha no navegador).
 
 1. Baixe **[DynamicIsland.exe](https://github.com/theuslpszbr15/dynamic-island-windows/releases/latest/download/DynamicIsland.exe)**
-   (80 MB, não precisa instalar o .NET) ou a **[versão leve](https://github.com/theuslpszbr15/dynamic-island-windows/releases/latest/download/DynamicIsland-Leve.exe)**
-   (27 MB e uns 70 MB a menos de RAM; precisa do [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+   (cerca de 80 MB, não precisa instalar o .NET) ou a **[versão leve](https://github.com/theuslpszbr15/dynamic-island-windows/releases/latest/download/DynamicIsland-Leve.exe)**
+   (cerca de 29 MB; precisa do [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
    Com o .NET instalado, as atualizações trazem a leve sozinhas.
-2. Abra. Se o Windows mostrar "O Windows protegeu o computador", clique em *Mais informações → Executar assim mesmo*
-   (o executável não é assinado).
+2. Abra. O executável **não tem assinatura Authenticode** (certificado pago), então o Windows mostra "O Windows protegeu
+   o computador" na primeira vez: clique em *Mais informações → Executar assim mesmo*. Para conferir que o arquivo é o
+   da release, compare o SHA-256 com o `SHA256SUMS.txt` da mesma release (ou com o "sha256" que o GitHub mostra ao lado
+   de cada arquivo):
+   ```powershell
+   Get-FileHash .\DynamicIsland.exe -Algorithm SHA256
+   ```
+   As atualizações automáticas fazem essa conferência sozinhas e ainda exigem a assinatura do autor no `SHA256SUMS.txt`.
 3. No ícone da bandeja, clique em **Instalar no computador**: ela vai para
    `%LOCALAPPDATA%\Programs\DynamicIsland`, ganha atalho no menu Iniciar, inicia com o Windows e aparece em
    *Configurações → Aplicativos* para desinstalar. Não pede administrador.
@@ -246,6 +257,8 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 
 `DynamicIsland.exe --install` instala sem perguntar; `--uninstall` remove (é o que *Configurações → Aplicativos* chama).
 
+Testes, CI, como mandar um PR e como sai uma release: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Agentes de IA
 
 Em **Configurações → Agentes → Conexões**, ligue o agente que você usa. A ilha escreve os hooks na configuração dele,
@@ -315,8 +328,20 @@ Se o IP do PC mudar, o celular procura o PC pareado na rede (UDP 47900) e recone
   para o PC + DDNS). Precisa de Wake on LAN ligado na BIOS e na placa, e da inicialização rápida do Windows desligada:
   *Configurações → Celular → Ligar o PC pelo celular* confere e mostra o caminho.
 
-**Fora de casa (repasse):** com o celular em outra rede (4G, trabalho), PC e celular se falam por um *repasse* na
-Cloudflare que só vê bytes cifrados. A ilha já vem com um repasse público. Se ele falhar ("chave do relay inválida" no
+**Fora de casa (repasse, experimental):** com o celular em outra rede (4G, trabalho), PC e celular se falam por um *repasse* na
+Cloudflare que só vê bytes cifrados. A ilha já vem com um repasse público, `wss://dynamic-island-relay.brendoribeiron.workers.dev`,
+mantido pelo projeto numa conta grátis da Cloudflare, sem garantia de disponibilidade. O código é o de
+[relay/](relay) e ele não grava o conteúdo. Para não virar túnel grátis, tem limites:
+
+| Limite | Valor |
+|---|---|
+| Tráfego por pareamento (sala), somando os dois sentidos | 300 MB por dia (UTC) |
+| Conexões novas por sala | 30 por minuto |
+| Conexões novas por endereço IP | 60 por minuto (aproximado, por local da Cloudflare) |
+| Celulares por sala | até 6 |
+| Arquivo pelo repasse | até 60 MB por envio |
+
+Passou de um limite, a conexão fecha e o celular avisa "limite do repasse". Se ele falhar ("chave do relay inválida" no
 celular) ou você quiser um sem limites, crie o seu em **Configurações → Celular → Fora de casa → Criar meu repasse**:
 1. Clique em **Criar meu repasse**. Abre uma janela do PowerShell que baixa, instala e publica tudo.
 2. Se faltar o [Node.js](https://nodejs.org/pt/download), ela abre a página: instale a versão LTS e clique de novo.

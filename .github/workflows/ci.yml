@@ -33,3 +33,6 @@ jobs:
       - name: Unit tests
         # Robolectric downloads Android's jars on the first run; one more try covers a network hiccup
         run: ./gradlew testReleaseUnitTest || ./gradlew testReleaseUnitTest
+      - name: Build release APK
+        # no release key in CI: signed with the runner's debug key, only to prove it builds
+        run: ./gradlew assembleRelease
