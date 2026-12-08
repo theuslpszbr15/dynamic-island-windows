@@ -19,7 +19,8 @@ Estado em 08/12/2026: PC **1.9.44**, app Android **1.5.16** (versionCode 28). O 
 - Atualização automática de ponta a ponta: instalar a versão anterior e ver a nova entrar sozinha.
 - Android: instalação limpa, atualização por cima, pareamento por QR, Ctrl+C, arquivos e aprovação com a digital.
 - Barras de volume e brilho em monitores com escalas diferentes e em tela cheia.
-- winget (o manifesto do repositório ainda é o da 1.6.0) e o site (GitHub Pages).
+- winget: o manifesto em `winget/` está na 1.9.44 e passa no `winget validate`, mas ainda não foi enviado ao
+  repositório oficial (`microsoft/winget-pkgs`); até lá, não divulgar `winget install`.
 
 ## Ideias e pendências
 
