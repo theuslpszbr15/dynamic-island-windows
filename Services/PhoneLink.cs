@@ -59,7 +59,7 @@ public sealed partial class PhoneLink : IDisposable
     static readonly TimeSpan RelayChallengeWait = TimeSpan.FromSeconds(5);
 
     /// <summary>The relay every new pairing uses unless the user picks their own (Configurações → Celular).</summary>
-    public const string PublicRelay = "wss://dynamic-island-relay.brendoribeiron.workers.dev";
+    public const string PublicRelay = "wss://dynamic-island-relay.dynamic-island-relay.workers.dev";
     /// <summary>The relay's close codes: the PC didn't prove the room's key, and a limit was hit.</summary>
     public const int RelayWrongKey = 4401, RelayLimit = 4429;
     public const string RelayLimitMessage = "Limite do repasse atingido. Tente mais tarde ou use seu próprio repasse.";
@@ -1069,7 +1069,7 @@ public sealed partial class PhoneLink : IDisposable
     /// Cloudflare rotation is in flight. Add the new one here when the relay presents a new certificate.</summary>
     public static readonly string[] PublicRelayPins =
     [
-        "89e7eb57de209bd003fa0ce56aab4c036bcabe015b3e199aeb36b1ce30072529", // leaf CN=brendoribeiron.workers.dev (YE1)
+        "fdb9665004d95ec30ce2b45715a6cc8111cbc1fd694d2e22fd6f622a54aeaac0", // leaf CN=dynamic-island-relay.workers.dev (YE1)
         "a2372d06431e9716365eeed47ec020351497d182fcc038e457e58168a03cac07", // issuer CN=YE1, O=Let's Encrypt, C=US
     ];
 

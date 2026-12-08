@@ -10,7 +10,7 @@ não grava log do conteúdo.
 ## Repasse público (padrão)
 
 A ilha já vem com um repasse público ligado para pareamentos novos
-(`wss://dynamic-island-relay.brendoribeiron.workers.dev`): o usuário só escaneia o QR, sem conta e sem deploy.
+(`wss://dynamic-island-relay.dynamic-island-relay.workers.dev`): o usuário só escaneia o QR, sem conta e sem deploy.
 O QR leva `relay=` mas não leva chave. Para não ficar caro nem virar túnel grátis, ele tem limites:
 
 - por sala (pareamento): 300 MB por dia de túnel (somando os dois sentidos) e 30 conexões novas por minuto;

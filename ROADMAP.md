@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 08/12/2026: PC **1.9.44**, app Android **1.5.16** (versionCode 28). O que já saiu está no
+Estado em 08/12/2026: PC **1.9.45**, app Android **1.5.16** (versionCode 28). O que já saiu está no
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Em desenvolvimento (não faz parte da versão atual)
@@ -10,7 +10,7 @@ Estado em 08/12/2026: PC **1.9.44**, app Android **1.5.16** (versionCode 28). O 
 
 ## Experimental (funciona, mas ainda sem teste amplo)
 
-- **Repasse público** (`wss://dynamic-island-relay.brendoribeiron.workers.dev`) para usar o celular fora de casa:
+- **Repasse público** (`wss://dynamic-island-relay.dynamic-island-relay.workers.dev`) para usar o celular fora de casa:
   ainda falta um teste completo no 4G. Quem quiser garantia cria o próprio repasse.
 - **Jarvis usando o computador** (mouse e teclado): desligado por padrão, lento e sujeito ao limite grátis das IAs.
 

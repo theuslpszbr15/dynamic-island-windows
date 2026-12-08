@@ -98,8 +98,8 @@ class RelayPairingTest {
     }
 
     @Test fun theQrOfThePublicRelayHasNoKey() {
-        val p = Pairing.parse("$base&relay=wss%3A%2F%2Fdynamic-island-relay.brendoribeiron.workers.dev")!!
-        assertEquals("wss://dynamic-island-relay.brendoribeiron.workers.dev", p.relay)
+        val p = Pairing.parse("$base&relay=wss%3A%2F%2Fdynamic-island-relay.dynamic-island-relay.workers.dev")!!
+        assertEquals("wss://dynamic-island-relay.dynamic-island-relay.workers.dev", p.relay)
         assertNull(p.relayKey)
         assertEquals(p, Pairing.fromJson(p.toJson()))
         // and an old QR with rk= still pairs (an own relay with a key)

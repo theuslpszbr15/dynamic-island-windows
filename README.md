@@ -329,8 +329,8 @@ Se o IP do PC mudar, o celular procura o PC pareado na rede (UDP 47900) e recone
   *Configurações → Celular → Ligar o PC pelo celular* confere e mostra o caminho.
 
 **Fora de casa (repasse, experimental):** com o celular em outra rede (4G, trabalho), PC e celular se falam por um *repasse* na
-Cloudflare que só vê bytes cifrados. A ilha já vem com um repasse público, `wss://dynamic-island-relay.brendoribeiron.workers.dev`,
-mantido pelo projeto numa conta grátis da Cloudflare, sem garantia de disponibilidade. O código é o de
+Cloudflare que só vê bytes cifrados. A ilha já vem com um repasse público, `wss://dynamic-island-relay.dynamic-island-relay.workers.dev`,
+mantido pelo autor do projeto numa conta grátis da Cloudflare, sem garantia de disponibilidade. O código é o de
 [relay/](relay) e ele não grava o conteúdo. Para não virar túnel grátis, tem limites:
 
 | Limite | Valor |

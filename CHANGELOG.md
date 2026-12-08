@@ -6,6 +6,14 @@ Formato baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [1.9.45] - 2026-12-08
+
+### Segurança
+- O repasse público agora roda na conta Cloudflare do autor (`dynamic-island-relay.dynamic-island-relay.workers.dev`).
+  O endereço anterior era de outra pessoa. Celulares já pareados aprendem o novo endereço sozinhos na próxima vez que
+  se ligam ao PC; se o celular estiver fora de casa, ele volta a funcionar depois de uma ligação no Wi-Fi de casa (ou
+  escaneie o QR de novo).
+
 ## [1.9.44] - 2026-12-08
 
 ### Alterado
@@ -114,7 +122,8 @@ Formato baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 ### Adicionado
 - Barras laterais de volume (Spotify) e brilho (`Ctrl+Alt+B`); busca das Configurações mais rápida.
 
-[Não lançado]: https://github.com/theuslpszbr15/dynamic-island-windows/compare/v1.9.44...HEAD
+[Não lançado]: https://github.com/theuslpszbr15/dynamic-island-windows/compare/v1.9.45...HEAD
+[1.9.45]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.45
 [1.9.44]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.44
 [1.9.43]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.43
 [1.9.42]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.42

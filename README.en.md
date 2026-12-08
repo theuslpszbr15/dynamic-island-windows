@@ -76,8 +76,8 @@ Free, open source (MIT), no account, no ads. One executable, installs without ad
 
 **With your phone (Android app included)**
 - QR pairing, encrypted link (TLS with the PC's certificate pinned), at home or **away** through a relay that only
-  sees encrypted bytes (*experimental*). The built-in public relay, `wss://dynamic-island-relay.brendoribeiron.workers.dev`,
-  runs on a free Cloudflare account with no uptime guarantee and limits per pairing: 300 MB a day, 30 new connections a
+  sees encrypted bytes (*experimental*). The built-in public relay, `wss://dynamic-island-relay.dynamic-island-relay.workers.dev`,
+  runs on the author's free Cloudflare account with no uptime guarantee and limits per pairing: 300 MB a day, 30 new connections a
   minute, up to 6 phones, files up to 60 MB; 60 new connections a minute per IP. You can deploy your own ([relay/](relay)).
 - Clipboard both ways, files, photos and videos between PC and phone, PC notifications on the phone, phone calls on
   the island.
