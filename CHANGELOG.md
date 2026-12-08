@@ -6,6 +6,8 @@ Formato baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [1.9.44] - 2026-12-08
+
 ### Alterado
 - Releases saem só do PC do mantenedor com `tools/release.ps1`: compila, testa, assina o `SHA256SUMS.txt`
   (`SHA256SUMS.sig`), publica e confere de volta os digests do GitHub e a assinatura. O workflow "Release build check"
@@ -112,7 +114,8 @@ Formato baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 ### Adicionado
 - Barras laterais de volume (Spotify) e brilho (`Ctrl+Alt+B`); busca das Configurações mais rápida.
 
-[Não lançado]: https://github.com/theuslpszbr15/dynamic-island-windows/compare/v1.9.43...HEAD
+[Não lançado]: https://github.com/theuslpszbr15/dynamic-island-windows/compare/v1.9.44...HEAD
+[1.9.44]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.44
 [1.9.43]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.43
 [1.9.42]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.42
 [1.9.41]: https://github.com/theuslpszbr15/dynamic-island-windows/releases/tag/v1.9.41

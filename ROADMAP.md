@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 08/12/2026: PC **1.9.43**, app Android **1.5.16** (versionCode 28). O que já saiu está no
+Estado em 08/12/2026: PC **1.9.44**, app Android **1.5.16** (versionCode 28). O que já saiu está no
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Em desenvolvimento (não faz parte da versão atual)
