@@ -191,7 +191,7 @@ fun MediaGrid(entries: List<MediaEntry>, videos: Boolean, modifier: Modifier = M
     selected: Set<String> = emptySet(), onSelect: (String) -> Unit = {}) {
     val context = LocalContext.current
     if (entries.isEmpty()) {
-        Text(if (videos) "Nenhum vídeo recebido ainda. Os vídeos (mp4, mkv, webm, mov até 60 MB) e gifs que o PC mandar aparecem aqui."
+        Text(if (videos) "Nenhum vídeo recebido ainda. Os vídeos (mp4, mkv, webm, mov até 500 MB) e gifs que o PC mandar aparecem aqui."
             else "Nenhuma imagem recebida ainda. As fotos (png, jpg, webp…) que o PC mandar aparecem aqui.",
             color = MMuted, fontSize = 14.sp, modifier = modifier)
         return

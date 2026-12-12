@@ -14,8 +14,8 @@ public static class VideoFit
 
     static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase) { ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".3gp", ".avi", ".wmv" };
 
-    /// <summary>What fits in one file the phone receives (the link's 60 MB, with a margin).</summary>
-    const long TargetBytes = 55L * 1024 * 1024;
+    /// <summary>What fits in one file the phone receives (the link's video limit, with a margin).</summary>
+    const long TargetBytes = PhoneLink.MaxVideoBytes / 100 * 92;
 
     public static bool IsVideo(string path) => VideoExtensions.Contains(Path.GetExtension(path));
 

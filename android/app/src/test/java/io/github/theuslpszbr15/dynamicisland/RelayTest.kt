@@ -110,7 +110,7 @@ class RelayPairingTest {
         assertTrue(FileOffer.fitsRoute(FileOffer.RELAY_MAX_BYTES, Route.Relay))
         assertTrue(!FileOffer.fitsRoute(FileOffer.RELAY_MAX_BYTES + 1, Route.Relay))
         assertTrue(FileOffer.fitsRoute(FileOffer.MAX_BYTES, Route.Lan))
-        assertTrue(FileOffer.RELAY_TOO_BIG.contains("60 MB"))
+        assertTrue(FileOffer.RELAY_TOO_BIG.contains("250 MB"))
     }
 
     @Test fun pingsRarelyThroughTheRelay() {

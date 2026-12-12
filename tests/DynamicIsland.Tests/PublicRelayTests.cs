@@ -5,7 +5,7 @@ using Xunit;
 
 namespace DynamicIsland.Tests;
 
-/// <summary>The public relay: no key in the QR, the Ed25519 answer to the relay's challenge, the 60 MB file limit
+/// <summary>The public relay: no key in the QR, the Ed25519 answer to the relay's challenge, the 250 MB file limit
 /// through the relay and the relay's close codes in words.</summary>
 public class PublicRelayTests
 {
@@ -77,7 +77,7 @@ public class PublicRelayTests
         Assert.False(PhoneLink.FitsRoute(PhoneLink.RelayMaxBatchBytes + 1, viaRelay: true));
         // on the local network the usual limits apply
         Assert.True(PhoneLink.FitsRoute(PhoneLink.MaxFileBytes, viaRelay: false));
-        Assert.Contains("60 MB", PhoneLink.RelayTooBigMessage);
+        Assert.Contains("250 MB", PhoneLink.RelayTooBigMessage);
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed record PhoneIncoming(string Id, string Device, IReadOnlyList<Phone
 public sealed partial class PhoneLink
 {
     /// <summary>The biggest single file either way (videos get more): a quick way to hand things over, not a sync.</summary>
-    public const long MaxFileBytes = 30L * 1024 * 1024, MaxVideoBytes = 60L * 1024 * 1024;
+    public const long MaxFileBytes = 100L * 1024 * 1024, MaxVideoBytes = 500L * 1024 * 1024;
     /// <summary>Texts up to <see cref="InlineTextChars"/> ride on the link; longer ones (up to <see cref="MaxTextChars"/>)
     /// travel like a file, as UTF-8 of at most <see cref="MaxTextBytes"/>, and end up in the clipboard.</summary>
     public const int MaxBatchItems = 20, InlineTextChars = 8000, MaxTextChars = 100_000, MaxTextBytes = 512 * 1024;
@@ -40,16 +40,19 @@ public sealed partial class PhoneLink
     static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".3gp", ".avi" };
 
-    /// <summary>60 MB for videos, 30 MB for everything else (the phone uses the same rule).</summary>
+    /// <summary>500 MB for videos, 100 MB for everything else (the phone uses the same rule).</summary>
     public static long MaxBytesFor(string name) => VideoExtensions.Contains(Path.GetExtension(name)) ? MaxVideoBytes : MaxFileBytes;
 
-    /// <summary>Through the relay a batch carries at most 60 MB in all (the relay has a daily budget per pairing);
+    /// <summary>Through the relay a batch carries at most 250 MB in all (the relay has a daily budget per pairing);
     /// on the local network the limits above apply. The phone uses the same rule.</summary>
-    public const long RelayMaxBatchBytes = 60L * 1024 * 1024;
-    public const string RelayTooBigMessage = "Pela internet o limite é 60 MB por envio.";
+    public const long RelayMaxBatchBytes = 250L * 1024 * 1024;
+    public const string RelayTooBigMessage = "Pela internet o limite é 250 MB por envio.";
 
     /// <summary>Whether a batch of <paramref name="totalBytes"/> may go over this route.</summary>
     public static bool FitsRoute(long totalBytes, bool viaRelay) => !viaRelay || totalBytes <= RelayMaxBatchBytes;
+
+    /// <summary>How long a transfer may take: 5 minutes, plus time for big files at a slow 200 KB/s.</summary>
+    internal static TimeSpan TimeoutFor(long bytes) => TransferTimeout + TimeSpan.FromSeconds(bytes / (200.0 * 1024));
     const int MaxOffers = 20, MaxIncoming = 20, MaxTransfers = 2;
     /// <summary>Unanswered things wait this long either way (the PC's own offers: while the island stays open).</summary>
     public static readonly TimeSpan PendingLifetime = TimeSpan.FromHours(24);
@@ -123,12 +126,12 @@ public sealed partial class PhoneLink
             if (Directory.Exists(path)) return "Só arquivos";
             var info = new FileInfo(path);
             if (!info.Exists) return "Não encontrado";
-            if (info.Length > MaxBytesFor(path)) return MaxBytesFor(path) == MaxVideoBytes ? "Vídeo: máx. 60 MB" : "Máx. 30 MB cada";
+            if (info.Length > MaxBytesFor(path)) return MaxBytesFor(path) == MaxVideoBytes ? "Vídeo: máx. 500 MB" : "Máx. 100 MB cada";
         }
         // Every phone is away (on the relay): don't offer what none of them could fetch.
         bool allRelay;
         lock (_gate) allRelay = _peers.Where(p => p.Authenticated).All(p => p.Relay);
-        if (!FitsRoute(paths.Sum(p => new FileInfo(p).Length), allRelay)) return "Pela internet: máx. 60 MB";
+        if (!FitsRoute(paths.Sum(p => new FileInfo(p).Length), allRelay)) return "Pela internet: máx. 250 MB";
         lock (_gate)
             if (_offers.Count >= MaxOffers) return "Espere os outros";
 
@@ -264,7 +267,7 @@ public sealed partial class PhoneLink
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            limit.CancelAfter(TransferTimeout);
+            limit.CancelAfter(TimeoutFor(offer.Items.Sum(i => i.Size)));
             History?.SetStatus(offer.Id, true, "Enviando");
             _ = _ui.InvokeAsync(() => FileStatus?.Invoke(offer.Label, FileOutcome.Sending));
             for (var i = 0; i < offer.Items.Count; i++)
@@ -467,7 +470,7 @@ public sealed partial class PhoneLink
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            limit.CancelAfter(TransferTimeout);
+            limit.CancelAfter(TimeoutFor(offer.Items.Sum(i => i.Size)));
             Directory.CreateDirectory(ReceiveFolder);
             await peer.SendAsync("""{"type":"ready"}""");
             for (var i = 0; i < offer.Items.Count; i++)

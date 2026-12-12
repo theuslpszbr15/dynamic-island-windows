@@ -125,7 +125,7 @@ fun SendTab(state: LinkUi) {
             }
         }
         Text(
-            if (ready) "O PC pergunta antes de receber. Até ${FileOffer.MAX_ITEMS} de uma vez, 30 MB cada (vídeo 60 MB); " +
+            if (ready) "O PC pergunta antes de receber. Até ${FileOffer.MAX_ITEMS} de uma vez, 100 MB cada (vídeo 500 MB); " +
                 "texto até 100 mil caracteres. De outros apps: Compartilhar → Mandar pro PC."
             else "Os botões funcionam quando o celular estiver ligado ao PC.",
             color = SMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp),

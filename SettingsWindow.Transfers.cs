@@ -128,7 +128,7 @@ public sealed partial class SettingsWindow
         selection.Children.Add(tiles);
         selection.Children.Add(Note(ready
             ? "Também dá para arrastar arquivos ou um texto para esta janela. O celular pergunta antes de receber. " +
-              $"Até {PhoneLink.MaxBatchItems} arquivos de uma vez, 30 MB cada (vídeo 60 MB); texto até 100 mil caracteres."
+              $"Até {PhoneLink.MaxBatchItems} arquivos de uma vez, 100 MB cada (vídeo 500 MB); texto até 100 mil caracteres."
             : "Os botões funcionam quando o celular estiver conectado."));
         if (_status != null)
             selection.Children.Add(new TextBlock

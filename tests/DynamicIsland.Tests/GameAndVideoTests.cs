@@ -33,7 +33,7 @@ public class GameAndVideoTests
     public void LongVideosGetALowerBitrateToFit()
     {
         var shortOne = VideoFit.Profile(new VideoFit.Info("H264", 1920, 1080, 60, TimeSpan.FromSeconds(20), true));
-        var longOne = VideoFit.Profile(new VideoFit.Info("H264", 1920, 1080, 60, TimeSpan.FromMinutes(3), true));
+        var longOne = VideoFit.Profile(new VideoFit.Info("H264", 1920, 1080, 60, TimeSpan.FromMinutes(30), true));
         Assert.Equal(8_000_000u, shortOne.Video.Bitrate);
         Assert.True(longOne.Video.Bitrate < 2_500_000);
         Assert.Equal(30u, shortOne.Video.FrameRate.Numerator);

@@ -24,9 +24,9 @@ data class FileOffer(val id: String, val items: List<OfferItem>, val receivedAt:
     }
 
     companion object {
-        /** 30 MB per file, 60 MB per video: a quick way to hand things over, not a sync. */
-        const val MAX_BYTES = 30L * 1024 * 1024
-        const val MAX_VIDEO_BYTES = 60L * 1024 * 1024
+        /** 100 MB per file, 500 MB per video: a quick way to hand things over, not a sync. */
+        const val MAX_BYTES = 100L * 1024 * 1024
+        const val MAX_VIDEO_BYTES = 500L * 1024 * 1024
         const val MAX_ITEMS = 20
         /** Texts up to this many characters ride on the link; longer ones (up to [MAX_TEXT_CHARS]) go like a file. */
         const val INLINE_TEXT_CHARS = 8000
@@ -50,11 +50,11 @@ data class FileOffer(val id: String, val items: List<OfferItem>, val receivedAt:
 
         fun maxBytesFor(name: String) = if (name.substringAfterLast('.', "").lowercase() in VIDEO) MAX_VIDEO_BYTES else MAX_BYTES
 
-        fun limitText(name: String) = if (maxBytesFor(name) == MAX_VIDEO_BYTES) "vídeo até 60 MB" else "até 30 MB por arquivo"
+        fun limitText(name: String) = if (maxBytesFor(name) == MAX_VIDEO_BYTES) "vídeo até 500 MB" else "até 100 MB por arquivo"
 
-        /** Through the relay a batch carries at most 60 MB in all (the relay has a daily budget); the PC uses the same rule. */
-        const val RELAY_MAX_BYTES = 60L * 1024 * 1024
-        const val RELAY_TOO_BIG = "Pela internet o limite é 60 MB por envio."
+        /** Through the relay a batch carries at most 250 MB in all (the relay has a daily budget); the PC uses the same rule. */
+        const val RELAY_MAX_BYTES = 250L * 1024 * 1024
+        const val RELAY_TOO_BIG = "Pela internet o limite é 250 MB por envio."
 
         /** Whether a batch of [totalBytes] may go over [route]. */
         fun fitsRoute(totalBytes: Long, route: Route) = route != Route.Relay || totalBytes <= RELAY_MAX_BYTES

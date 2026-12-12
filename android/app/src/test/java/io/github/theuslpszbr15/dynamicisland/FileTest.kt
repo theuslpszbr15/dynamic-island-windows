@@ -62,8 +62,8 @@ class FileOfferTest {
     }
 
     @Test fun limitsBySizeAndKind() {
-        assertNull(offer(item(size = FileOffer.MAX_BYTES + 1))) // a photo over 30 MB
-        assertNotNull(offer(item("filme.MP4", FileOffer.MAX_VIDEO_BYTES))) // a video up to 60 MB
+        assertNull(offer(item(size = FileOffer.MAX_BYTES + 1))) // a photo over 100 MB
+        assertNotNull(offer(item("filme.MP4", FileOffer.MAX_VIDEO_BYTES))) // a video up to 500 MB
         assertNull(offer(item("filme.mp4", FileOffer.MAX_VIDEO_BYTES + 1)))
         assertNull(offer(item(text = true, size = FileOffer.MAX_TEXT_BYTES + 1L)))
         assertNull(offer(*Array(FileOffer.MAX_ITEMS + 1) { item() }))

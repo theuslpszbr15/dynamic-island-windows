@@ -1365,7 +1365,7 @@ public sealed partial class SettingsWindow : DarkWindow
         if (S.PhoneRelayMode != PhoneRelayMode.Own)
             return Card("Fora de casa (pela internet)",
                 Note(about + (S.PhoneRelayMode == PhoneRelayMode.Public
-                    ? " O público é grátis e tem limites (300 MB por dia, até 60 MB por envio); para mais, use o seu próprio."
+                    ? " O público é grátis e tem limites (1 GB por dia, até 250 MB por envio); para mais, use o seu próprio."
                     : "")),
                 mode, state, RelaySetupRows());
         return OwnRelayCard(island, mode, state, about);
@@ -1583,7 +1583,7 @@ public sealed partial class SettingsWindow : DarkWindow
                 S.PhoneTray, _ => _app.TogglePhoneTray()),
             Toggle("Arquivos e textos com o celular", "Solte arquivos ou texto no lado \"celular\" da ilha, use o botão no item da bandeja " +
                    "ou a aba Enviar e receber, aqui ao lado. Do celular, use Compartilhar → Mandar pro PC: a ilha pergunta antes, " +
-                   "e tudo vai para Downloads\\Dynamic Island. Até 30 MB por arquivo (vídeo 60 MB), criptografado de ponta a ponta.",
+                   "e tudo vai para Downloads\\Dynamic Island. Até 100 MB por arquivo (vídeo 500 MB), criptografado de ponta a ponta.",
                 S.PhoneFiles, _ => _app.TogglePhoneFiles()),
             Toggle("Prints vão sozinhos pro celular", "Cada print novo (Win+Shift+S, PrintScreen, Ferramenta de Captura) é oferecido ao celular na hora; " +
                    "ele pergunta antes de receber.", S.PhoneAutoShots, v => { S.PhoneAutoShots = v; S.Save(); }),
